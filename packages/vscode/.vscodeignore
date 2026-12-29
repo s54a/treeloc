@@ -1,0 +1,10 @@
+src/**
+tsconfig.json
+**/*.ts
+**/*.map
+node_modules/**
+package-lock.json
+bun.lock
+bun.lockb
+*.vsix
+.gitignore

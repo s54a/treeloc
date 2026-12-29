@@ -1,0 +1,150 @@
+{
+  "name": "treeloc",
+  "displayName": "treeloc — Tree & LOC Auditor",
+  "description": "Interactive directory tree and line-of-code auditor powered by the treeloc CLI. Highlights oversized files, shows folder totals and optional token counts, and copies Markdown reports.",
+  "publisher": "s54a",
+  "version": "0.1.0",
+  "icon": "media/icon.png",
+  "license": "MIT",
+  "homepage": "https://treeloc.s54a.in",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/s54a/treeloc"
+  },
+  "bugs": {
+    "url": "https://github.com/s54a/treeloc/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "treeloc",
+    "loc",
+    "lines of code",
+    "tree",
+    "audit",
+    "tokens",
+    "codebase",
+    "open vsx"
+  ],
+  "activationEvents": [],
+  "main": "./out/extension.js",
+  "scripts": {
+    "build": "tsc -p ./",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "typecheck": "tsc --noEmit -p ./"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "treeloc",
+          "title": "treeloc",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "treeloc": [
+        {
+          "id": "treeloc.treeView",
+          "name": "File Tree & LOC",
+          "contextualTitle": "treeloc"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "treeloc.treeView",
+        "contents": "Open a workspace folder to audit its file tree and line counts with treeloc.",
+        "when": "treeloc.noWorkspace"
+      },
+      {
+        "view": "treeloc.treeView",
+        "contents": "The `treeloc` CLI was not found on your PATH.\n\nInstall it from [treeloc.s54a.in](https://treeloc.s54a.in) or configure `treeloc.binaryPath` in Settings.\n[Refresh](command:treeloc.refresh)",
+        "when": "treeloc.cliMissing"
+      }
+    ],
+    "commands": [
+      {
+        "command": "treeloc.refresh",
+        "title": "Refresh",
+        "category": "treeloc",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "treeloc.copyMarkdown",
+        "title": "Copy Markdown Report",
+        "category": "treeloc",
+        "icon": "$(markdown)"
+      },
+      {
+        "command": "treeloc.openFile",
+        "title": "Open File",
+        "category": "treeloc"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "treeloc.refresh",
+          "when": "view == treeloc.treeView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "treeloc.copyMarkdown",
+          "when": "view == treeloc.treeView",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "treeloc.openFile",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "treeloc",
+      "properties": {
+        "treeloc.binaryPath": {
+          "type": "string",
+          "default": "treeloc",
+          "description": "Path to the treeloc CLI binary."
+        },
+        "treeloc.threshold": {
+          "type": "number",
+          "default": 500,
+          "minimum": 1,
+          "description": "Warning threshold in lines (yellow)."
+        },
+        "treeloc.largeThreshold": {
+          "type": "number",
+          "default": 1000,
+          "minimum": 1,
+          "description": "Large file threshold in lines (red split suggestion)."
+        },
+        "treeloc.showTokens": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show approximate LLM token counts (~bytes / 4) alongside line counts."
+        },
+        "treeloc.noDefaults": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --no-defaults to disable treeloc's built-in code-only ignore list."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
