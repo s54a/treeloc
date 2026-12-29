@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace,
+    SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0c1016;
+  --bg-subtle: #0f151d;
+  --surface: #121923;
+  --surface-elevated: #17202c;
+  --border: #222d3b;
+  --border-strong: #303f52;
+  --text: #e6edf3;
+  --text-secondary: #b6c2cf;
+  --text-muted: #8492a6;
+
+  --cyan: #39d0d8;
+  --cyan-soft: rgba(57, 208, 216, 0.12);
+  --green: #4ad295;
+  --green-soft: rgba(74, 210, 149, 0.12);
+  --yellow: #f0b849;
+  --yellow-soft: rgba(240, 184, 73, 0.12);
+  --red: #f06565;
+  --red-soft: rgba(240, 101, 101, 0.12);
+  --rust: #f08a5d;
+  --rust-soft: rgba(240, 138, 93, 0.13);
+
+  --term-bg: #080b10;
+  --term-header: #0f141c;
+  --term-border: #222d3b;
+  --term-shadow: 0 28px 80px -24px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.03);
+  --grid-line: rgba(132, 146, 166, 0.06);
+  --nav-bg: rgba(12, 16, 22, 0.82);
+  --code-bg: #0a0e14;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f4ef;
+  --bg-subtle: #eeeae1;
+  --surface: #ffffff;
+  --surface-elevated: #faf8f4;
+  --border: #dcd6c9;
+  --border-strong: #c7bfb0;
+  --text: #161b22;
+  --text-secondary: #323b47;
+  --text-muted: #5c6673;
+
+  --cyan: #0b8188;
+  --cyan-soft: rgba(11, 129, 136, 0.1);
+  --green: #168052;
+  --green-soft: rgba(22, 128, 82, 0.1);
+  --yellow: #9f6700;
+  --yellow-soft: rgba(196, 132, 0, 0.11);
+  --red: #c23333;
+  --red-soft: rgba(194, 51, 51, 0.1);
+  --rust: #c25122;
+  --rust-soft: rgba(194, 81, 34, 0.11);
+
+  --term-bg: #0d1118;
+  --term-header: #151b25;
+  --term-border: #263142;
+  --term-shadow: 0 24px 60px -20px rgba(22, 27, 34, 0.28),
+    0 4px 16px -4px rgba(22, 27, 34, 0.1);
+  --grid-line: rgba(22, 27, 34, 0.045);
+  --nav-bg: rgba(246, 244, 239, 0.84);
+  --code-bg: #11161e;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--text);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  ::selection {
+    background: var(--cyan-soft);
+    color: var(--text);
+  }
+}
+
+.hero-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, #000 40%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 0%, #000 40%, transparent 100%);
+}
+
+.terminal-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.terminal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.terminal-scroll::-webkit-scrollbar-thumb {
+  background: rgba(132, 146, 166, 0.25);
+  border-radius: 999px;
+}
+
+.terminal-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(132, 146, 166, 0.42);
+}
+
+.section-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.section-card:hover {
+  border-color: var(--border-strong);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

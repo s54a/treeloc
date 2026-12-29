@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "treeloc-web",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./build/client",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "treeloc.s54a.in",
+      "custom_domain": true
+    }
+  ]
+}
