@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1010" viewBox="0 0 720 1010">
+<defs><style>
+text { font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; }
+</style></defs>
+<rect width="720" height="1010" rx="12" fill="#0c1016" stroke="#242d3d" stroke-width="1"/>
+<path d="M 12 0 H 708 Q 720 0 720 12 V 38 H 0 V 12 Q 0 0 12 0 Z" fill="#151b26"/>
+<line x1="0" y1="38" x2="720" y2="38" stroke="#242d3d" stroke-width="1"/>
+<circle cx="20" cy="19" r="5.5" fill="#f06565"/>
+<circle cx="38" cy="19" r="5.5" fill="#f0b849"/>
+<circle cx="56" cy="19" r="5.5" fill="#4ad295"/>
+<text x="360.0" y="23" text-anchor="middle" fill="#8b949e" style="font-size:12px;">treeloc — running on its own repo</text>
+<text x="24" y="58" xml:space="preserve"><tspan fill="#4ad295" font-weight="700">$</tspan><tspan fill="#e6edf3" font-weight="600"> treeloc</tspan></text>
+<text x="24" y="86" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">treeloc/</tspan></text>
+<text x="24" y="106" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#39d0d8" font-weight="700">.github/</tspan></text>
+<text x="24" y="126" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   └── </tspan><tspan fill="#39d0d8" font-weight="700">workflows/</tspan></text>
+<text x="24" y="146" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│       ├── </tspan><tspan fill="#e6edf3">ci.yml         </tspan><tspan fill="#4ad295">  20</tspan></text>
+<text x="24" y="166" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│       └── </tspan><tspan fill="#e6edf3">release.yml    </tspan><tspan fill="#4ad295">  81</tspan></text>
+<text x="24" y="186" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#39d0d8" font-weight="700">docs/</tspan></text>
+<text x="24" y="206" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#e6edf3">architecture.html  </tspan><tspan fill="#4ad295"> 497</tspan></text>
+<text x="24" y="226" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#e6edf3">ARCHITECTURE.md    </tspan><tspan fill="#4ad295">  86</tspan></text>
+<text x="24" y="246" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#f06565">styles.css</tspan><tspan fill="#e6edf3">         </tspan><tspan fill="#f06565" font-weight="700">1232</tspan><tspan fill="#f06565" font-weight="700">  ●</tspan></text>
+<text x="24" y="266" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#f0b849">walkthrough.html</tspan><tspan fill="#e6edf3">   </tspan><tspan fill="#f0b849" font-weight="700"> 700</tspan><tspan fill="#f0b849" font-weight="700">  ▲</tspan></text>
+<text x="24" y="286" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   └── </tspan><tspan fill="#e6edf3">WALKTHROUGH.md     </tspan><tspan fill="#4ad295"> 379</tspan></text>
+<text x="24" y="306" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#39d0d8" font-weight="700">src/</tspan></text>
+<text x="24" y="326" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#e6edf3">cli.rs             </tspan><tspan fill="#4ad295"> 155</tspan></text>
+<text x="24" y="346" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#e6edf3">config.rs          </tspan><tspan fill="#4ad295"> 113</tspan></text>
+<text x="24" y="366" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#e6edf3">count.rs           </tspan><tspan fill="#4ad295"> 256</tspan></text>
+<text x="24" y="386" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#f0b849">format.rs</tspan><tspan fill="#e6edf3">          </tspan><tspan fill="#f0b849" font-weight="700"> 995</tspan><tspan fill="#f0b849" font-weight="700">  ▲</tspan></text>
+<text x="24" y="406" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   ├── </tspan><tspan fill="#f0b849">ignore.rs</tspan><tspan fill="#e6edf3">          </tspan><tspan fill="#f0b849" font-weight="700"> 665</tspan><tspan fill="#f0b849" font-weight="700">  ▲</tspan></text>
+<text x="24" y="426" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">│   └── </tspan><tspan fill="#e6edf3">main.rs            </tspan><tspan fill="#4ad295"> 166</tspan></text>
+<text x="24" y="446" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#e6edf3">.gitignore             </tspan><tspan fill="#4ad295">  11</tspan></text>
+<text x="24" y="466" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#e6edf3">Cargo.toml             </tspan><tspan fill="#4ad295">  29</tspan></text>
+<text x="24" y="486" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#e6edf3">CONTEXT.md             </tspan><tspan fill="#4ad295">  90</tspan></text>
+<text x="24" y="506" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">├── </tspan><tspan fill="#e6edf3">LICENSE                </tspan><tspan fill="#4ad295">  21</tspan></text>
+<text x="24" y="526" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">└── </tspan><tspan fill="#e6edf3">README.md              </tspan><tspan fill="#4ad295"> 142</tspan></text>
+<text x="24" y="546" xml:space="preserve"></text>
+<text x="24" y="566" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Languages</tspan></text>
+<text x="24" y="586" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">───────────────────────────────</tspan></text>
+<text x="24" y="606" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Language  Files  Lines       %</tspan></text>
+<text x="24" y="626" xml:space="preserve"><tspan fill="#39d0d8">Rust    </tspan><tspan fill="#e6edf3">      6   2350  </tspan><tspan fill="#e6edf3" fill-opacity="0.58"> 41.7%</tspan></text>
+<text x="24" y="646" xml:space="preserve"><tspan fill="#39d0d8">CSS     </tspan><tspan fill="#e6edf3">      1   1232  </tspan><tspan fill="#e6edf3" fill-opacity="0.58"> 21.9%</tspan></text>
+<text x="24" y="666" xml:space="preserve"><tspan fill="#39d0d8">HTML    </tspan><tspan fill="#e6edf3">      2   1197  </tspan><tspan fill="#e6edf3" fill-opacity="0.58"> 21.2%</tspan></text>
+<text x="24" y="686" xml:space="preserve"><tspan fill="#39d0d8">Markdown</tspan><tspan fill="#e6edf3">      4    697  </tspan><tspan fill="#e6edf3" fill-opacity="0.58"> 12.4%</tspan></text>
+<text x="24" y="706" xml:space="preserve"><tspan fill="#39d0d8">YAML    </tspan><tspan fill="#e6edf3">      2    101  </tspan><tspan fill="#e6edf3" fill-opacity="0.58">  1.8%</tspan></text>
+<text x="24" y="726" xml:space="preserve"><tspan fill="#39d0d8">TOML    </tspan><tspan fill="#e6edf3">      1     29  </tspan><tspan fill="#e6edf3" fill-opacity="0.58">  0.5%</tspan></text>
+<text x="24" y="746" xml:space="preserve"><tspan fill="#39d0d8">Other   </tspan><tspan fill="#e6edf3">      1     21  </tspan><tspan fill="#e6edf3" fill-opacity="0.58">  0.4%</tspan></text>
+<text x="24" y="766" xml:space="preserve"><tspan fill="#39d0d8">Ignore  </tspan><tspan fill="#e6edf3">      1     11  </tspan><tspan fill="#e6edf3" fill-opacity="0.58">  0.2%</tspan></text>
+<text x="24" y="786" xml:space="preserve"><tspan fill="#e6edf3" fill-opacity="0.58">───────────────────────────────</tspan></text>
+<text x="24" y="806" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Total        18   5638  100.0%</tspan></text>
+<text x="24" y="826" xml:space="preserve"></text>
+<text x="24" y="846" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Size warnings (&gt;500 warn, &gt;1000 consider splitting)</tspan></text>
+<text x="24" y="866" xml:space="preserve"><tspan fill="#f06565" font-weight="700">●</tspan><tspan fill="#e6edf3"> docs/styles.css        </tspan><tspan fill="#f06565" font-weight="700">1232</tspan><tspan fill="#e6edf3" fill-opacity="0.58">  (consider splitting)</tspan></text>
+<text x="24" y="886" xml:space="preserve"><tspan fill="#f0b849" font-weight="700">▲</tspan><tspan fill="#e6edf3"> src/format.rs          </tspan><tspan fill="#f0b849" font-weight="700"> 995</tspan><tspan fill="#e6edf3" fill-opacity="0.58">  (getting long)</tspan></text>
+<text x="24" y="906" xml:space="preserve"><tspan fill="#f0b849" font-weight="700">▲</tspan><tspan fill="#e6edf3"> docs/walkthrough.html  </tspan><tspan fill="#f0b849" font-weight="700"> 700</tspan><tspan fill="#e6edf3" fill-opacity="0.58">  (getting long)</tspan></text>
+<text x="24" y="926" xml:space="preserve"><tspan fill="#f0b849" font-weight="700">▲</tspan><tspan fill="#e6edf3"> src/ignore.rs          </tspan><tspan fill="#f0b849" font-weight="700"> 665</tspan><tspan fill="#e6edf3" fill-opacity="0.58">  (getting long)</tspan></text>
+<text x="24" y="946" xml:space="preserve"></text>
+<text x="24" y="966" xml:space="preserve"><tspan fill="#e6edf3" font-weight="700">Total: 18 files, 5638 lines</tspan></text>
+</svg>

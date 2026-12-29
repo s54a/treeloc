@@ -1,37 +1,51 @@
-# treeloc
+<p align="center">
+  <img src="docs/assets/treeloc-logo.svg" alt="treeloc" width="240" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/og-banner.jpg" alt="treeloc branching tree visualization" width="100%" />
+</p>
 
 A fast, clean **Rust CLI** that prints your project's file tree with right-aligned line counts, per-language LOC totals, smart code-only defaults, and automatic file-size warnings.
 
 Built to stay small, readable, and dependency-light — no `node_modules`, `.next`, `.turbo`, lockfiles, logs, source maps, or binary noise cluttering your tree.
 
-```text
-my-app/
-├── src/
-│   ├── components/
-│   │   ├── Header.tsx      84
-│   │   └── Editor.tsx     612  ▲
-│   ├── lib/
-│   │   └── engine.ts     1240  ●
-│   └── main.tsx            28
-├── .gitignore              10
-└── package.json            34
+![treeloc running on its own repository](docs/assets/treeloc-demo.svg)
 
-Languages
-────────────────────────────────
-Language    Files  Lines       %
-TypeScript      1   1240   61.7%
-TSX             3    724   36.1%
-JSON            1     34    1.7%
-Ignore          1     10    0.5%
-────────────────────────────────
-Total           5   2008  100.0%
+## Quick Install
 
-Size warnings (>500 warn, >1000 consider splitting)
-● src/lib/engine.ts          1240  (consider splitting)
-▲ src/components/Editor.tsx   612  (getting long)
-
-Total: 5 files, 2008 lines
+### One-line script (Linux & macOS)
+```bash
+curl -fsSL https://treeloc.s54a.in/install.sh | sh
 ```
+
+### Cargo (from GitHub or crates.io)
+```bash
+cargo install --git https://github.com/s54a/treeloc
+# or once published:
+cargo install treeloc
+```
+
+### npm / bunx wrapper (`packages/npm`)
+```bash
+npx treeloc
+bunx treeloc
+npm install -g treeloc
+```
+
+### Linux `.deb` (`apt`)
+Download `treeloc_*.deb` from [GitHub Releases](https://github.com/s54a/treeloc/releases) and run:
+```bash
+sudo apt install ./treeloc_*.deb
+```
+
+### Prebuilt binaries (GitHub Releases)
+Download the archive for Linux (`x86_64` / `aarch64`), macOS (`x86_64` / `arm64`), or Windows (`x86_64`) from [GitHub Releases](https://github.com/s54a/treeloc/releases) and place `treeloc` on your `PATH`.
+
+### VS Code & Open VSX (`packages/vscode`)
+Thin sidebar extension compatible with VS Code, Cursor, VSCodium, and Windsurf — shells out directly to `treeloc --format json` so colors and size warnings match the CLI identically.
+
+---
 
 ## Features
 
@@ -46,17 +60,9 @@ Total: 5 files, 2008 lines
 - **Multiple formats**: `text` (auto-strips ANSI colors when piped or writing to a file), `md` (Markdown), and `json` (with `"size": "ok" | "warn" | "large"` and thresholds)
 - **Project config**: optional `treeloc.toml` (CLI flags always override config values)
 
-## Install
+### Directory Rollups, Tokens & Sort by Lines
 
-### From source (Cargo)
-```bash
-cargo install --path .
-```
-
-### Prebuilt binaries (GitHub Releases)
-Download the archive for Linux (`x86_64` / `aarch64`), macOS (`x86_64` / `arm64`), or Windows (`x86_64`) from [GitHub Releases](https://github.com/s54a/treeloc/releases) and place `treeloc` on your `PATH`.
-
-> Coming soon: `crates.io`, npm/bunx wrapper (`npx treeloc`), Homebrew, Linux `.deb` (`sudo apt install`), and a thin VS Code / Open VSX extension (for Cursor, VSCodium, Windsurf, etc.).
+![treeloc directory totals, tokens, and sort by lines](docs/assets/treeloc-rollups.svg)
 
 ## Usage
 
@@ -114,6 +120,20 @@ ignore = ["*.snap", "generated/"]
 unignore = ["Cargo.lock"]
 ```
 
+## Monorepo Layout
+
+`Cargo.toml` and `src/` stay at the repository root so `cargo install --git https://github.com/s54a/treeloc` works without extra flags:
+
+```text
+treeloc/
+├── src/                # Rust CLI
+├── apps/web/           # React Router v8 SSG site + public/install.sh (treeloc.s54a.in)
+├── packages/npm/       # Zero-dependency npx / bunx wrapper
+├── packages/vscode/    # VS Code & Open VSX sidebar extension
+├── docs/               # Architecture map, walkthrough & SVG screenshots
+└── .github/workflows/  # CI & cross-platform Release builds (incl. Linux .deb)
+```
+
 ## Comparison
 
 | Tool | Tree + LOC | Smart Code-Only Defaults | `.treeignore` (`!un-ignore`) | Multi-format (`text`/`md`/`json`) | Language Summary |
@@ -135,6 +155,9 @@ unignore = ["Cargo.lock"]
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+bun run build:web
+bun run build:vscode
+bun run check:npm
 ```
 
 ## License
