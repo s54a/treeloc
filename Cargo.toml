@@ -9,6 +9,18 @@ repository = "https://github.com/s54a/treeloc"
 keywords = ["cli", "tree", "loc", "lines-of-code", "gitignore"]
 categories = ["command-line-utilities", "development-tools"]
 
+[package.metadata.deb]
+maintainer = "Sooraj Gupta <soorajgupta00@gmail.com>"
+copyright = "2026, Sooraj Gupta"
+license-file = ["LICENSE", "0"]
+depends = "$auto"
+section = "utility"
+priority = "optional"
+assets = [
+    ["target/release/treeloc", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/treeloc/README.md", "644"],
+]
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 ignore = "0.4"

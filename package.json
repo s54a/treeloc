@@ -1,0 +1,15 @@
+{
+  "name": "treeloc-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/npm"
+  ],
+  "scripts": {
+    "build:web": "bun --cwd apps/web run build",
+    "dev:web": "bun --cwd apps/web run dev",
+    "build:vscode": "bun --cwd packages/vscode run build",
+    "check:npm": "node --check packages/npm/bin/treeloc.js && node --check packages/npm/scripts/install.js",
+    "check:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test"
+  }
+}

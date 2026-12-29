@@ -2,3 +2,10 @@
 /tree.txt
 /tree.md
 /tree.json
+node_modules/
+apps/web/build/
+apps/web/.react-router/
+packages/vscode/out/
+packages/npm/bin/native/
+*.vsix
+.wrangler/
