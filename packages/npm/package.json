@@ -1,0 +1,38 @@
+{
+  "name": "treeloc",
+  "version": "0.1.0",
+  "description": "Fast directory tree and line-of-code auditor with smart code-only defaults",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s54a/treeloc.git"
+  },
+  "homepage": "https://treeloc.s54a.in",
+  "bugs": {
+    "url": "https://github.com/s54a/treeloc/issues"
+  },
+  "keywords": [
+    "cli",
+    "tree",
+    "loc",
+    "lines-of-code",
+    "gitignore",
+    "directory-tree",
+    "code-audit"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "treeloc": "./bin/treeloc.js"
+  },
+  "scripts": {
+    "postinstall": "node ./scripts/install.js",
+    "check": "node --check ./bin/treeloc.js && node --check ./scripts/install.js"
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "README.md"
+  ]
+}
