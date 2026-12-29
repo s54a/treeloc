@@ -5,7 +5,7 @@ edition = "2024"
 description = "Fast directory tree and line-of-code auditor with smart code-only defaults"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/YOUR_USERNAME/treeloc"
+repository = "https://github.com/s54a/treeloc"
 keywords = ["cli", "tree", "loc", "lines-of-code", "gitignore"]
 categories = ["command-line-utilities", "development-tools"]
 

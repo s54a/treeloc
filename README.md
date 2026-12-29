@@ -53,8 +53,8 @@ Total: 5 files, 2008 lines
 cargo install --path .
 ```
 
-### Prebuilt binaries (planned on GitHub Releases)
-Download the archive for Linux (`x86_64` / `aarch64`), macOS (`x86_64` / `arm64`), or Windows (`x86_64`) from the Releases page and place `treeloc` on your `PATH`.
+### Prebuilt binaries (GitHub Releases)
+Download the archive for Linux (`x86_64` / `aarch64`), macOS (`x86_64` / `arm64`), or Windows (`x86_64`) from [GitHub Releases](https://github.com/s54a/treeloc/releases) and place `treeloc` on your `PATH`.
 
 > Coming soon: `crates.io`, npm/bunx wrapper (`npx treeloc`), Homebrew, Linux `.deb` (`sudo apt install`), and a thin VS Code / Open VSX extension (for Cursor, VSCodium, Windsurf, etc.).
 
