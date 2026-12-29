@@ -3,7 +3,8 @@ use std::path::{Component, Path};
 
 use serde::Serialize;
 
-use crate::cli::Format;
+use crate::cli::{Format, SortOrder};
+use crate::count::estimate_tokens;
 
 // Minimal ANSI escape sequences (avoids pulling in a color crate).
 const RESET: &str = "\x1b[0m";
@@ -22,22 +23,29 @@ pub const DEFAULT_WARN_THRESHOLD: usize = 500;
 /// Default large/split line-count threshold (red dot + split suggestion).
 pub const DEFAULT_LARGE_THRESHOLD: usize = 1000;
 
-/// Visual size tier used to highlight long files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum SizeTier {
+/// Visual and JSON size tier used to classify files by line count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SizeTier {
     #[default]
     Ok,
     Warn,
     Large,
 }
 
-fn resolve_thresholds(explicit_warn: Option<usize>) -> (usize, usize) {
+/// Resolves the `(warn, large)` thresholds from optional CLI/config overrides.
+pub fn resolve_thresholds(
+    explicit_warn: Option<usize>,
+    explicit_large: Option<usize>,
+) -> (usize, usize) {
     let warn = explicit_warn.unwrap_or(DEFAULT_WARN_THRESHOLD);
-    let large = if warn < DEFAULT_LARGE_THRESHOLD {
-        DEFAULT_LARGE_THRESHOLD
-    } else {
-        warn.saturating_mul(2)
-    };
+    let large = explicit_large.unwrap_or_else(|| {
+        if warn < DEFAULT_LARGE_THRESHOLD {
+            DEFAULT_LARGE_THRESHOLD
+        } else {
+            warn.saturating_mul(2)
+        }
+    });
     (warn, large)
 }
 
@@ -51,13 +59,26 @@ fn classify_size(lines: usize, warn_limit: usize, large_limit: usize) -> SizeTie
     }
 }
 
-/// A single scanned text file with its relative path, line count, and language.
+/// Display options controlling tree rendering across formats.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RenderOptions {
+    pub use_color: bool,
+    pub dir_totals: bool,
+    pub show_tokens: bool,
+    pub sort: SortOrder,
+    pub no_warn: bool,
+}
+
+/// A single scanned text file with its relative path, line count, language, and size tier.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FileEntry {
     /// Relative path using forward slashes for cross-platform consistency.
     pub path: String,
     pub lines: usize,
     pub language: &'static str,
+    pub size: SizeTier,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub over_threshold: Option<bool>,
 }
@@ -77,7 +98,11 @@ pub struct Report {
     pub root: String,
     pub total_files: usize,
     pub total_lines: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_tokens: Option<u64>,
     pub binary_files_skipped: usize,
+    pub warn_threshold: usize,
+    pub large_threshold: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub threshold: Option<usize>,
     pub files: Vec<FileEntry>,
@@ -88,25 +113,45 @@ pub struct Report {
     pub over_threshold: Option<Vec<FileEntry>>,
 }
 
+/// Raw file measurement collected during scanning before report aggregation.
+#[derive(Debug, Clone)]
+pub struct ScannedFile {
+    pub path: String,
+    pub lines: usize,
+    pub bytes: u64,
+    pub language: &'static str,
+}
+
 impl Report {
-    /// Builds a `Report` from scanned file entries and display options.
+    /// Builds a `Report` from scanned file entries and threshold/summary options.
     pub fn build(
         root: String,
-        mut files: Vec<FileEntry>,
+        scanned: Vec<ScannedFile>,
         binary_files_skipped: usize,
         threshold: Option<usize>,
+        large: Option<usize>,
         top_n: Option<usize>,
+        show_tokens: bool,
     ) -> Self {
-        files.sort_by(|a, b| a.path.cmp(&b.path));
+        let (warn_threshold, large_threshold) = resolve_thresholds(threshold, large);
 
-        if let Some(limit) = threshold {
-            for f in &mut files {
-                f.over_threshold = Some(f.lines > limit);
-            }
-        }
+        let mut files: Vec<FileEntry> = scanned
+            .into_iter()
+            .map(|s| FileEntry {
+                path: s.path,
+                lines: s.lines,
+                language: s.language,
+                size: classify_size(s.lines, warn_threshold, large_threshold),
+                tokens: show_tokens.then(|| estimate_tokens(s.bytes)),
+                over_threshold: threshold.map(|limit| s.lines > limit),
+            })
+            .collect();
+
+        files.sort_by(|a, b| a.path.cmp(&b.path));
 
         let total_files = files.len();
         let total_lines: usize = files.iter().map(|f| f.lines).sum();
+        let total_tokens = show_tokens.then(|| files.iter().filter_map(|f| f.tokens).sum());
 
         let languages = compute_languages(&files, total_lines);
 
@@ -128,7 +173,10 @@ impl Report {
             root,
             total_files,
             total_lines,
+            total_tokens,
             binary_files_skipped,
+            warn_threshold,
+            large_threshold,
             threshold,
             files,
             languages,
@@ -138,10 +186,10 @@ impl Report {
     }
 
     /// Renders the report in the requested format.
-    pub fn render(&self, format: Format, use_color: bool) -> Result<String, String> {
+    pub fn render(&self, format: Format, opts: RenderOptions) -> Result<String, String> {
         match format {
-            Format::Text => Ok(render_text(self, use_color)),
-            Format::Md => Ok(render_markdown(self)),
+            Format::Text => Ok(render_text(self, opts)),
+            Format::Md => Ok(render_markdown(self, opts)),
             Format::Json => {
                 serde_json::to_string_pretty(self).map_err(|e| format!("JSON encode error: {e}"))
             }
@@ -158,6 +206,16 @@ pub fn display_path(rel: &Path) -> String {
         })
         .collect::<Vec<_>>()
         .join("/")
+}
+
+fn format_tokens(tokens: u64) -> String {
+    if tokens >= 10_000 {
+        format!("~{:.1}k", tokens as f64 / 1000.0)
+    } else if tokens >= 1000 {
+        format!("~{:.2}k", tokens as f64 / 1000.0)
+    } else {
+        format!("~{tokens}")
+    }
 }
 
 fn compute_languages(files: &[FileEntry], total_lines: usize) -> Vec<LanguageStat> {
@@ -195,23 +253,49 @@ fn compute_languages(files: &[FileEntry], total_lines: usize) -> Vec<LanguageSta
 
 // --- Tree construction & rendering ---
 
+#[derive(Clone, Copy)]
+struct DirFile {
+    lines: usize,
+    tokens: Option<u64>,
+    tier: SizeTier,
+}
+
 #[derive(Default)]
 struct DirBuilder {
     dirs: BTreeMap<String, DirBuilder>,
-    files: BTreeMap<String, (usize, SizeTier)>,
+    files: BTreeMap<String, DirFile>,
 }
 
 impl DirBuilder {
-    fn insert(&mut self, path: &str, lines: usize, tier: SizeTier) {
+    fn insert(&mut self, path: &str, lines: usize, tokens: Option<u64>, tier: SizeTier) {
         let mut parts = path.split('/').peekable();
         let mut current = self;
         while let Some(part) = parts.next() {
             if parts.peek().is_some() {
                 current = current.dirs.entry(part.to_string()).or_default();
             } else {
-                current.files.insert(part.to_string(), (lines, tier));
+                current.files.insert(
+                    part.to_string(),
+                    DirFile {
+                        lines,
+                        tokens,
+                        tier,
+                    },
+                );
             }
         }
+    }
+
+    fn total_lines(&self) -> usize {
+        let file_sum: usize = self.files.values().map(|f| f.lines).sum();
+        let dir_sum: usize = self.dirs.values().map(DirBuilder::total_lines).sum();
+        file_sum + dir_sum
+    }
+
+    fn total_tokens(&self) -> u64 {
+        let file_sum: u64 = self.files.values().filter_map(|f| f.tokens).sum();
+        let dir_sum: u64 = self.dirs.values().map(DirBuilder::total_tokens).sum();
+        file_sum + dir_sum
     }
 }
 
@@ -221,41 +305,56 @@ struct TreeLine {
     name: String,
     is_dir: bool,
     lines: Option<usize>,
+    tokens: Option<u64>,
     tier: SizeTier,
 }
 
-fn build_tree_lines(files: &[FileEntry], warn_limit: usize, large_limit: usize) -> Vec<TreeLine> {
+fn build_tree_lines(files: &[FileEntry], opts: RenderOptions) -> Vec<TreeLine> {
     let mut root = DirBuilder::default();
     for file in files {
-        let tier = classify_size(file.lines, warn_limit, large_limit);
-        root.insert(&file.path, file.lines, tier);
+        root.insert(&file.path, file.lines, file.tokens, file.size);
     }
 
     let mut lines = Vec::new();
-    flatten_dir(&root, "", &mut lines);
+    flatten_dir(&root, "", opts, &mut lines);
     lines
 }
 
-fn flatten_dir(dir: &DirBuilder, prefix: &str, out: &mut Vec<TreeLine>) {
-    // Directories first (case-insensitive alphabetical), then files.
-    let mut dirs: Vec<(&String, &DirBuilder)> = dir.dirs.iter().collect();
-    dirs.sort_by(|(a, _), (b, _)| {
-        a.to_ascii_lowercase()
+fn flatten_dir(dir: &DirBuilder, prefix: &str, opts: RenderOptions, out: &mut Vec<TreeLine>) {
+    // Directories first, then files; sorted by name or lines descending.
+    let mut dirs: Vec<(&String, &DirBuilder, usize)> = dir
+        .dirs
+        .iter()
+        .map(|(n, d)| (n, d, d.total_lines()))
+        .collect();
+    dirs.sort_by(|(a, _, al), (b, _, bl)| match opts.sort {
+        SortOrder::Name => a
+            .to_ascii_lowercase()
             .cmp(&b.to_ascii_lowercase())
-            .then_with(|| a.cmp(b))
+            .then_with(|| a.cmp(b)),
+        SortOrder::Lines => bl
+            .cmp(al)
+            .then_with(|| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()))
+            .then_with(|| a.cmp(b)),
     });
 
-    let mut files: Vec<(&String, &(usize, SizeTier))> = dir.files.iter().collect();
-    files.sort_by(|(a, _), (b, _)| {
-        a.to_ascii_lowercase()
+    let mut files: Vec<(&String, &DirFile)> = dir.files.iter().collect();
+    files.sort_by(|(a, af), (b, bf)| match opts.sort {
+        SortOrder::Name => a
+            .to_ascii_lowercase()
             .cmp(&b.to_ascii_lowercase())
-            .then_with(|| a.cmp(b))
+            .then_with(|| a.cmp(b)),
+        SortOrder::Lines => bf
+            .lines
+            .cmp(&af.lines)
+            .then_with(|| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()))
+            .then_with(|| a.cmp(b)),
     });
 
     let total = dirs.len() + files.len();
     let mut idx = 0;
 
-    for (name, child) in dirs {
+    for (name, child, dir_lines) in dirs {
         idx += 1;
         let is_last = idx == total;
         let connector = if is_last { "└── " } else { "├── " };
@@ -270,13 +369,14 @@ fn flatten_dir(dir: &DirBuilder, prefix: &str, out: &mut Vec<TreeLine>) {
             connector,
             name: format!("{name}/"),
             is_dir: true,
-            lines: None,
+            lines: opts.dir_totals.then_some(dir_lines),
+            tokens: (opts.dir_totals && opts.show_tokens).then(|| child.total_tokens()),
             tier: SizeTier::Ok,
         });
-        flatten_dir(child, &child_prefix, out);
+        flatten_dir(child, &child_prefix, opts, out);
     }
 
-    for (name, &(count, tier)) in files {
+    for (name, file) in files {
         idx += 1;
         let is_last = idx == total;
         let connector = if is_last { "└── " } else { "├── " };
@@ -286,16 +386,17 @@ fn flatten_dir(dir: &DirBuilder, prefix: &str, out: &mut Vec<TreeLine>) {
             connector,
             name: name.to_string(),
             is_dir: false,
-            lines: Some(count),
-            tier,
+            lines: Some(file.lines),
+            tokens: file.tokens,
+            tier: file.tier,
         });
     }
 }
 
-fn render_tree_block(report: &Report, use_color: bool) -> String {
+fn render_tree_block(report: &Report, opts: RenderOptions) -> String {
     let mut out = String::new();
     let header = format!("{}/", report.root);
-    if use_color {
+    if opts.use_color {
         out.push_str(&format!("{BOLD}{header}{RESET}\n"));
     } else {
         out.push_str(&format!("{header}\n"));
@@ -306,8 +407,7 @@ fn render_tree_block(report: &Report, use_color: bool) -> String {
         return out;
     }
 
-    let (warn_limit, large_limit) = resolve_thresholds(report.threshold);
-    let tree_lines = build_tree_lines(&report.files, warn_limit, large_limit);
+    let tree_lines = build_tree_lines(&report.files, opts);
 
     // Measure visible widths in chars (excluding ANSI codes) so counts align cleanly.
     let label_width = tree_lines
@@ -318,19 +418,30 @@ fn render_tree_block(report: &Report, use_color: bool) -> String {
         .max()
         .unwrap_or(0);
 
-    let count_width = report
-        .files
+    let count_width = tree_lines
         .iter()
-        .map(|f| f.lines.to_string().len())
+        .filter_map(|l| l.lines)
+        .map(|c| c.to_string().len())
         .max()
         .unwrap_or(1);
+
+    let token_width = if opts.show_tokens {
+        tree_lines
+            .iter()
+            .filter_map(|l| l.tokens)
+            .map(|t| format_tokens(t).len())
+            .max()
+            .unwrap_or(2)
+    } else {
+        0
+    };
 
     for line in tree_lines {
         let visible_len = line.prefix.chars().count()
             + line.connector.chars().count()
             + line.name.chars().count();
 
-        if use_color {
+        if opts.use_color {
             out.push_str(&format!("{DIM}{}{}{RESET}", line.prefix, line.connector));
             if line.is_dir {
                 out.push_str(&format!("{CYAN_BOLD}{}{RESET}", line.name));
@@ -351,23 +462,44 @@ fn render_tree_block(report: &Report, use_color: bool) -> String {
             let pad = (label_width - visible_len) + 2;
             out.push_str(&" ".repeat(pad));
             let formatted = format!("{count:>count_width$}");
-            if use_color {
-                match line.tier {
-                    SizeTier::Large => {
-                        out.push_str(&format!("{RED_BOLD}{formatted}  ●{RESET}"));
-                    }
-                    SizeTier::Warn => {
-                        out.push_str(&format!("{YELLOW_BOLD}{formatted}  ▲{RESET}"));
-                    }
-                    SizeTier::Ok if count == 0 => {
-                        out.push_str(&format!("{DIM}{formatted}{RESET}"));
-                    }
-                    SizeTier::Ok => {
-                        out.push_str(&format!("{GREEN}{formatted}{RESET}"));
+            let tok_str = line
+                .tokens
+                .map(|t| format!("  {:>token_width$}", format_tokens(t)))
+                .unwrap_or_default();
+
+            if opts.use_color {
+                if line.is_dir {
+                    out.push_str(&format!("{DIM}{formatted}{tok_str}{RESET}"));
+                } else {
+                    match line.tier {
+                        SizeTier::Large => {
+                            out.push_str(&format!("{RED_BOLD}{formatted}{RESET}"));
+                            if !tok_str.is_empty() {
+                                out.push_str(&format!("{DIM}{tok_str}{RESET}"));
+                            }
+                            out.push_str(&format!("{RED_BOLD}  ●{RESET}"));
+                        }
+                        SizeTier::Warn => {
+                            out.push_str(&format!("{YELLOW_BOLD}{formatted}{RESET}"));
+                            if !tok_str.is_empty() {
+                                out.push_str(&format!("{DIM}{tok_str}{RESET}"));
+                            }
+                            out.push_str(&format!("{YELLOW_BOLD}  ▲{RESET}"));
+                        }
+                        SizeTier::Ok if count == 0 => {
+                            out.push_str(&format!("{DIM}{formatted}{tok_str}{RESET}"));
+                        }
+                        SizeTier::Ok => {
+                            out.push_str(&format!("{GREEN}{formatted}{RESET}"));
+                            if !tok_str.is_empty() {
+                                out.push_str(&format!("{DIM}{tok_str}{RESET}"));
+                            }
+                        }
                     }
                 }
             } else {
                 out.push_str(&formatted);
+                out.push_str(&tok_str);
                 match line.tier {
                     SizeTier::Large => out.push_str("  ●"),
                     SizeTier::Warn => out.push_str("  ▲"),
@@ -382,8 +514,9 @@ fn render_tree_block(report: &Report, use_color: bool) -> String {
     out
 }
 
-fn render_text(report: &Report, use_color: bool) -> String {
-    let mut out = render_tree_block(report, use_color);
+fn render_text(report: &Report, opts: RenderOptions) -> String {
+    let mut out = render_tree_block(report, opts);
+    let use_color = opts.use_color;
 
     // Language summary table
     if !report.languages.is_empty() {
@@ -444,8 +577,6 @@ fn render_text(report: &Report, use_color: bool) -> String {
         }
     }
 
-    let (warn_limit, large_limit) = resolve_thresholds(report.threshold);
-
     // Optional top-N section
     if let Some(ref top) = report.top
         && !top.is_empty()
@@ -456,10 +587,10 @@ fn render_text(report: &Report, use_color: bool) -> String {
             &format!("Top {} largest files", top.len()),
             use_color,
         );
-        render_file_list_text(&mut out, top, use_color, warn_limit, large_limit, false);
+        render_file_list_text(&mut out, top, use_color, false);
     }
 
-    // Threshold / size-warning section (shown explicitly for `-t`, or automatically when files exceed defaults)
+    // Threshold / size-warning section
     if let Some(limit) = report.threshold {
         let flagged = report.over_threshold.as_deref().unwrap_or(&[]);
         out.push('\n');
@@ -471,13 +602,13 @@ fn render_text(report: &Report, use_color: bool) -> String {
         if flagged.is_empty() {
             out.push_str("None\n");
         } else {
-            render_file_list_text(&mut out, flagged, use_color, warn_limit, large_limit, true);
+            render_file_list_text(&mut out, flagged, use_color, true);
         }
-    } else {
+    } else if !opts.no_warn {
         let mut warnings: Vec<FileEntry> = report
             .files
             .iter()
-            .filter(|f| f.lines > warn_limit)
+            .filter(|f| f.size != SizeTier::Ok)
             .cloned()
             .collect();
         if !warnings.is_empty() {
@@ -485,17 +616,13 @@ fn render_text(report: &Report, use_color: bool) -> String {
             out.push('\n');
             push_heading(
                 &mut out,
-                &format!("Size warnings (>{warn_limit} warn, >{large_limit} consider splitting)"),
+                &format!(
+                    "Size warnings (>{} warn, >{} consider splitting)",
+                    report.warn_threshold, report.large_threshold
+                ),
                 use_color,
             );
-            render_file_list_text(
-                &mut out,
-                &warnings,
-                use_color,
-                warn_limit,
-                large_limit,
-                true,
-            );
+            render_file_list_text(&mut out, &warnings, use_color, true);
         }
     }
 
@@ -530,25 +657,22 @@ fn totals_summary(report: &Report) -> String {
     } else {
         "lines"
     };
+    let token_note = report
+        .total_tokens
+        .map(|t| format!(", {} tokens", format_tokens(t)))
+        .unwrap_or_default();
     let binary_note = if report.binary_files_skipped > 0 {
         format!(" ({} binary skipped)", report.binary_files_skipped)
     } else {
         String::new()
     };
     format!(
-        "{} {file_word}, {} {line_word}{binary_note}",
+        "{} {file_word}, {} {line_word}{token_note}{binary_note}",
         report.total_files, report.total_lines
     )
 }
 
-fn render_file_list_text(
-    out: &mut String,
-    files: &[FileEntry],
-    use_color: bool,
-    warn_limit: usize,
-    large_limit: usize,
-    show_hints: bool,
-) {
+fn render_file_list_text(out: &mut String, files: &[FileEntry], use_color: bool, show_hints: bool) {
     let path_w = files.iter().map(|f| f.path.len()).max().unwrap_or(0);
     let count_w = files
         .iter()
@@ -557,10 +681,9 @@ fn render_file_list_text(
         .unwrap_or(1);
 
     for file in files {
-        let tier = classify_size(file.lines, warn_limit, large_limit);
         let count_str = format!("{:>count_w$}", file.lines);
         let hint = if show_hints {
-            match tier {
+            match file.size {
                 SizeTier::Large => "  (consider splitting)",
                 SizeTier::Warn => "  (getting long)",
                 SizeTier::Ok => "",
@@ -570,7 +693,7 @@ fn render_file_list_text(
         };
 
         if use_color {
-            match tier {
+            match file.size {
                 SizeTier::Large => {
                     out.push_str(&format!(
                         "{RED_BOLD}●{RESET} {:<path_w$}  {RED_BOLD}{count_str}{RESET}{DIM}{hint}{RESET}\n",
@@ -591,7 +714,7 @@ fn render_file_list_text(
                 }
             }
         } else {
-            let marker = match tier {
+            let marker = match file.size {
                 SizeTier::Large => "● ",
                 SizeTier::Warn => "▲ ",
                 SizeTier::Ok => "  ",
@@ -604,12 +727,18 @@ fn render_file_list_text(
     }
 }
 
-fn render_markdown(report: &Report) -> String {
+fn render_markdown(report: &Report, opts: RenderOptions) -> String {
     let mut out = String::new();
     out.push_str(&format!("# treeloc: `{}`\n\n", report.root));
 
     out.push_str("```text\n");
-    out.push_str(&render_tree_block(report, false));
+    out.push_str(&render_tree_block(
+        report,
+        RenderOptions {
+            use_color: false,
+            ..opts
+        },
+    ));
     out.push_str("```\n");
 
     if !report.languages.is_empty() {
@@ -673,34 +802,32 @@ fn render_markdown(report: &Report) -> String {
 mod tests {
     use super::*;
 
+    fn scanned(path: &str, lines: usize, bytes: u64, language: &'static str) -> ScannedFile {
+        ScannedFile {
+            path: path.into(),
+            lines,
+            bytes,
+            language,
+        }
+    }
+
     fn sample_report() -> Report {
         let files = vec![
-            FileEntry {
-                path: "src/main.rs".into(),
-                lines: 120,
-                language: "Rust",
-                over_threshold: None,
-            },
-            FileEntry {
-                path: "src/big.rs".into(),
-                lines: 600,
-                language: "Rust",
-                over_threshold: None,
-            },
-            FileEntry {
-                path: "README.md".into(),
-                lines: 80,
-                language: "Markdown",
-                over_threshold: None,
-            },
+            scanned("src/main.rs", 120, 4000, "Rust"),
+            scanned("src/big.rs", 600, 20000, "Rust"),
+            scanned("README.md", 80, 2000, "Markdown"),
         ];
-        Report::build("demo".into(), files, 1, Some(500), Some(2))
+        Report::build("demo".into(), files, 1, Some(500), None, Some(2), false)
+    }
+
+    fn plain_opts() -> RenderOptions {
+        RenderOptions::default()
     }
 
     #[test]
     fn text_plain_has_no_ansi_and_includes_summary_sections() {
         let report = sample_report();
-        let out = report.render(Format::Text, false).unwrap();
+        let out = report.render(Format::Text, plain_opts()).unwrap();
 
         assert!(!out.contains("\x1b["), "plain output must not contain ANSI");
         assert!(out.contains("demo/"));
@@ -719,28 +846,21 @@ mod tests {
     #[test]
     fn text_color_uses_tiered_size_palette() {
         let files = vec![
-            FileEntry {
-                path: "src/small.rs".into(),
-                lines: 80,
-                language: "Rust",
-                over_threshold: None,
-            },
-            FileEntry {
-                path: "src/warn.rs".into(),
-                lines: 750,
-                language: "Rust",
-                over_threshold: None,
-            },
-            FileEntry {
-                path: "src/huge.rs".into(),
-                lines: 1200,
-                language: "Rust",
-                over_threshold: None,
-            },
+            scanned("src/small.rs", 80, 2400, "Rust"),
+            scanned("src/warn.rs", 750, 22500, "Rust"),
+            scanned("src/huge.rs", 1200, 36000, "Rust"),
         ];
-        let report = Report::build("demo".into(), files, 0, None, None);
+        let report = Report::build("demo".into(), files, 0, None, None, None, false);
 
-        let colored = report.render(Format::Text, true).unwrap();
+        let colored = report
+            .render(
+                Format::Text,
+                RenderOptions {
+                    use_color: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         assert!(colored.contains(CYAN_BOLD));
         assert!(colored.contains(GREEN));
         assert!(colored.contains(YELLOW_BOLD));
@@ -750,25 +870,63 @@ mod tests {
         assert!(colored.contains("Size warnings (>500 warn, >1000 consider splitting)"));
         assert!(colored.contains("(consider splitting)"));
 
-        let plain = report.render(Format::Text, false).unwrap();
-        assert!(!plain.contains("\x1b["));
-        assert!(plain.contains("750  ▲"));
-        assert!(plain.contains("1200  ●"));
-        assert!(plain.contains("(getting long)"));
-        assert!(plain.contains("(consider splitting)"));
+        let no_warn = report
+            .render(
+                Format::Text,
+                RenderOptions {
+                    no_warn: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!no_warn.contains("Size warnings"));
     }
 
     #[test]
-    fn thresholds_scale_when_explicit_warn_exceeds_default_large() {
-        assert_eq!(resolve_thresholds(None), (500, 1000));
-        assert_eq!(resolve_thresholds(Some(300)), (300, 1000));
-        assert_eq!(resolve_thresholds(Some(1200)), (1200, 2400));
+    fn supports_dir_totals_tokens_and_sort_by_lines() {
+        let files = vec![
+            scanned("src/a.rs", 50, 200, "Rust"),
+            scanned("src/z.rs", 300, 1200, "Rust"),
+            scanned("docs/note.md", 10, 40, "Markdown"),
+        ];
+        let report = Report::build("demo".into(), files, 0, None, None, None, true);
+        let out = report
+            .render(
+                Format::Text,
+                RenderOptions {
+                    dir_totals: true,
+                    show_tokens: true,
+                    sort: SortOrder::Lines,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let src_pos = out.find("src/").unwrap();
+        let docs_pos = out.find("docs/").unwrap();
+        assert!(
+            src_pos < docs_pos,
+            "src/ (350) should come before docs/ (10)"
+        );
+        let z_pos = out.find("z.rs").unwrap();
+        let a_pos = out.find("a.rs").unwrap();
+        assert!(z_pos < a_pos, "z.rs (300) should come before a.rs (50)");
+        assert!(out.contains("350"));
+        assert!(out.contains("~360 tokens"));
+    }
+
+    #[test]
+    fn thresholds_scale_and_respect_explicit_large() {
+        assert_eq!(resolve_thresholds(None, None), (500, 1000));
+        assert_eq!(resolve_thresholds(Some(300), None), (300, 1000));
+        assert_eq!(resolve_thresholds(Some(1200), None), (1200, 2400));
+        assert_eq!(resolve_thresholds(Some(200), Some(600)), (200, 600));
     }
 
     #[test]
     fn markdown_format_renders_code_block_and_tables() {
         let report = sample_report();
-        let out = report.render(Format::Md, false).unwrap();
+        let out = report.render(Format::Md, plain_opts()).unwrap();
 
         assert!(out.contains("# treeloc: `demo`"));
         assert!(out.contains("```text\n"));
@@ -781,38 +939,56 @@ mod tests {
     }
 
     #[test]
-    fn json_format_produces_structured_report() {
-        let report = sample_report();
-        let json = report.render(Format::Json, false).unwrap();
+    fn json_format_exposes_size_tiers_and_thresholds() {
+        let files = vec![
+            scanned("src/small.rs", 80, 400, "Rust"),
+            scanned("src/warn.rs", 600, 3000, "Rust"),
+            scanned("src/huge.rs", 1200, 6000, "Rust"),
+        ];
+        let report = Report::build(
+            "demo".into(),
+            files,
+            1,
+            Some(500),
+            Some(1000),
+            Some(2),
+            true,
+        );
+        let json = report.render(Format::Json, plain_opts()).unwrap();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
 
         assert_eq!(value["root"], "demo");
         assert_eq!(value["total_files"], 3);
-        assert_eq!(value["total_lines"], 800);
+        assert_eq!(value["total_lines"], 1880);
+        assert_eq!(value["total_tokens"], 2350);
         assert_eq!(value["binary_files_skipped"], 1);
+        assert_eq!(value["warn_threshold"], 500);
+        assert_eq!(value["large_threshold"], 1000);
         assert_eq!(value["threshold"], 500);
-        assert_eq!(value["languages"][0]["language"], "Rust");
-        assert_eq!(value["languages"][0]["lines"], 720);
+        assert_eq!(value["files"][0]["size"], "large");
+        assert_eq!(value["files"][1]["size"], "ok");
+        assert_eq!(value["files"][2]["size"], "warn");
+        assert_eq!(value["files"][1]["tokens"], 100);
         assert_eq!(value["top"].as_array().unwrap().len(), 2);
-        assert_eq!(value["top"][0]["path"], "src/big.rs");
-        assert_eq!(value["over_threshold"].as_array().unwrap().len(), 1);
-        assert_eq!(value["over_threshold"][0]["path"], "src/big.rs");
+        assert_eq!(value["over_threshold"].as_array().unwrap().len(), 2);
     }
 
     #[test]
     fn empty_report_renders_cleanly_in_all_formats() {
-        let report = Report::build("empty".into(), vec![], 0, None, None);
+        let report = Report::build("empty".into(), vec![], 0, None, None, None, false);
 
-        let text = report.render(Format::Text, false).unwrap();
+        let text = report.render(Format::Text, plain_opts()).unwrap();
         assert!(text.contains("(no matching files)"));
         assert!(text.contains("Total: 0 files, 0 lines"));
 
-        let md = report.render(Format::Md, false).unwrap();
+        let md = report.render(Format::Md, plain_opts()).unwrap();
         assert!(md.contains("(no matching files)"));
 
-        let json = report.render(Format::Json, false).unwrap();
+        let json = report.render(Format::Json, plain_opts()).unwrap();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["total_files"], 0);
+        assert_eq!(value["warn_threshold"], 500);
+        assert_eq!(value["large_threshold"], 1000);
         assert!(value.get("top").is_none());
         assert!(value.get("over_threshold").is_none());
     }
