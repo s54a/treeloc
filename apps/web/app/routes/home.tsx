@@ -1,6 +1,7 @@
 import type { Route } from "./+types/home";
 import { Header } from "../components/Header";
 import { Hero } from "../components/Hero";
+import { VisualShowcase } from "../components/VisualShowcase";
 import { InstallMatrix } from "../components/InstallMatrix";
 import { IgnorePipeline } from "../components/IgnorePipeline";
 import { FeatureGrid } from "../components/FeatureGrid";
@@ -33,6 +34,7 @@ export default function Home() {
       <Header />
       <main className="flex-1">
         <Hero />
+        <VisualShowcase />
         <InstallMatrix />
         <IgnorePipeline />
         <FeatureGrid />
