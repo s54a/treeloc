@@ -34,15 +34,40 @@ const DEFAULT_IGNORES: &[&str] = &[
     "venv/",
     ".pytest_cache/",
     ".mypy_cache/",
-    // Lockfiles and OS junk
+    // Lockfiles, logs, generated bundles, temp files, and OS junk
+    "*.lock",
     "bun.lock",
     "bun.lockb",
     "package-lock.json",
     "pnpm-lock.yaml",
+    "pnpm-lock.yml",
     "yarn.lock",
+    "npm-shrinkwrap.json",
     "Cargo.lock",
     "poetry.lock",
     "uv.lock",
+    "go.sum",
+    "Package.resolved",
+    "packages.lock.json",
+    "gradle.lockfile",
+    "logs/",
+    "*.log",
+    "npm-debug.log*",
+    "yarn-debug.log*",
+    "yarn-error.log*",
+    "pnpm-debug.log*",
+    "*.map",
+    "*.min.js",
+    "*.min.css",
+    "*.tsbuildinfo",
+    ".eslintcache",
+    ".stylelintcache",
+    "*.tmp",
+    "*.temp",
+    "*.swp",
+    "*.swo",
+    "*.bak",
+    "*.pid",
     ".DS_Store",
     "Thumbs.db",
     // Images
@@ -388,6 +413,14 @@ mod tests {
         dir.write(".next/server.js", "x\n");
         dir.write("dist/bundle.js", "x\n");
         dir.write("Cargo.lock", "lock\n");
+        dir.write("package-lock.json", "{}\n");
+        dir.write("pnpm-lock.yaml", "lockfileVersion: 9\n");
+        dir.write("composer.lock", "{}\n");
+        dir.write("go.sum", "mod v1\n");
+        dir.write("app.log", "log line\n");
+        dir.write("app.js.map", "{}\n");
+        dir.write("bundle.min.js", "(()=>{})()\n");
+        dir.write("tsconfig.tsbuildinfo", "{}\n");
         dir.write("logo.png", "fake\n");
         dir.write(".github/workflows/ci.yml", "name: ci\n");
 
@@ -408,6 +441,13 @@ mod tests {
         assert!(without_defaults.contains(&".next/server.js".to_string()));
         assert!(without_defaults.contains(&"dist/bundle.js".to_string()));
         assert!(without_defaults.contains(&"Cargo.lock".to_string()));
+        assert!(without_defaults.contains(&"package-lock.json".to_string()));
+        assert!(without_defaults.contains(&"composer.lock".to_string()));
+        assert!(without_defaults.contains(&"go.sum".to_string()));
+        assert!(without_defaults.contains(&"app.log".to_string()));
+        assert!(without_defaults.contains(&"app.js.map".to_string()));
+        assert!(without_defaults.contains(&"bundle.min.js".to_string()));
+        assert!(without_defaults.contains(&"tsconfig.tsbuildinfo".to_string()));
         assert!(without_defaults.contains(&"logo.png".to_string()));
     }
 
