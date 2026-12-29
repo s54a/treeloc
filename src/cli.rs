@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, ValueEnum};
+use serde::Deserialize;
 
 /// Output format for the scan report.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Format {
     Text,
     Md,
@@ -11,7 +13,7 @@ pub enum Format {
 }
 
 impl Format {
-    /// Choose the effective format: explicit `--format` wins; otherwise infer
+    /// Choose the effective format: explicit flag/config wins; otherwise infer
     /// from the `-o/--output` file extension, falling back to `text`.
     pub fn resolve(explicit: Option<Format>, output: Option<&Path>) -> Format {
         if let Some(fmt) = explicit {
@@ -25,6 +27,24 @@ impl Format {
             _ => Format::Text,
         }
     }
+}
+
+/// Terminal color mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum ColorMode {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+/// Sort order for entries within each directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortOrder {
+    #[default]
+    Name,
+    Lines,
 }
 
 /// Fast directory tree and line-of-code auditor with smart code-only defaults.
@@ -47,21 +67,53 @@ pub struct Cli {
     #[arg(short, long, value_delimiter = ',', value_name = "EXTS")]
     pub ext: Option<Vec<String>>,
 
+    /// Ad-hoc gitignore glob pattern(s) to exclude (repeatable or comma-separated).
+    #[arg(long, value_delimiter = ',', value_name = "GLOBS")]
+    pub exclude: Vec<String>,
+
     /// Maximum directory depth to traverse (1 = direct children of target path).
     #[arg(short = 'd', long, value_name = "DEPTH")]
     pub max_depth: Option<usize>,
 
-    /// Warn threshold in lines (default: 500 yellow warn, 1000 red split hint).
+    /// Yellow warning threshold in lines (default: 500).
     #[arg(short, long, value_name = "LINES")]
     pub threshold: Option<usize>,
+
+    /// Red split-suggestion threshold in lines (default: 1000, or 2x --threshold if >= 1000).
+    #[arg(long, value_name = "LINES")]
+    pub large: Option<usize>,
+
+    /// Exit with a non-zero status if any scanned file exceeds this many lines.
+    #[arg(long, value_name = "LINES")]
+    pub fail_over: Option<usize>,
 
     /// Show the top N largest files.
     #[arg(long, value_name = "N")]
     pub top: Option<usize>,
 
+    /// Sort entries inside each directory (name or lines).
+    #[arg(long, value_enum)]
+    pub sort: Option<SortOrder>,
+
+    /// Show dimmed total line counts next to directories.
+    #[arg(long)]
+    pub dir_totals: bool,
+
+    /// Show approximate LLM token counts (~bytes / 4).
+    #[arg(long)]
+    pub tokens: bool,
+
+    /// Hide the automatic bottom Size warnings section.
+    #[arg(long)]
+    pub no_warn: bool,
+
     /// Output format (defaults to text, or inferred from -o extension).
     #[arg(long, value_enum)]
     pub format: Option<Format>,
+
+    /// When to emit ANSI colors (auto strips colors when piped or writing to a file).
+    #[arg(long, value_enum, default_value_t = ColorMode::Auto)]
+    pub color: ColorMode,
 
     /// Disable the built-in code-only noise ignore list.
     #[arg(long)]
