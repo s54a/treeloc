@@ -8,10 +8,15 @@ const BUFFER_SIZE: usize = 64 * 1024;
 /// Result of counting lines in a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineCount {
-    /// Text file containing this many lines.
-    Lines(usize),
+    /// Text file containing this many lines and bytes.
+    Lines { lines: usize, bytes: u64 },
     /// Binary file detected via a NUL byte in the initial chunk.
     Binary,
+}
+
+/// Estimates LLM token count from byte length using the common `~4 bytes / token` heuristic.
+pub fn estimate_tokens(bytes: u64) -> u64 {
+    bytes.div_ceil(4)
 }
 
 /// Counts lines in a file via fast byte-level `\n` scanning.
@@ -29,7 +34,7 @@ pub fn count_lines(path: &Path) -> io::Result<LineCount> {
 fn count_lines_from_reader<R: Read>(reader: &mut R, buf: &mut [u8]) -> io::Result<LineCount> {
     let mut is_first_chunk = true;
     let mut newlines = 0usize;
-    let mut has_bytes = false;
+    let mut bytes = 0u64;
     let mut last_byte = b'\n';
 
     loop {
@@ -46,18 +51,20 @@ fn count_lines_from_reader<R: Read>(reader: &mut R, buf: &mut [u8]) -> io::Resul
             is_first_chunk = false;
         }
 
-        has_bytes = true;
+        bytes += n as u64;
         newlines += chunk.iter().filter(|&&b| b == b'\n').count();
         last_byte = chunk[n - 1];
     }
 
-    if !has_bytes {
-        Ok(LineCount::Lines(0))
+    let lines = if bytes == 0 {
+        0
     } else if last_byte == b'\n' {
-        Ok(LineCount::Lines(newlines))
+        newlines
     } else {
-        Ok(LineCount::Lines(newlines + 1))
-    }
+        newlines + 1
+    };
+
+    Ok(LineCount::Lines { lines, bytes })
 }
 
 /// Maps a file path to a human-readable language name.
@@ -155,25 +162,73 @@ mod tests {
 
     #[test]
     fn counts_lines_accurately() {
-        assert_eq!(count_bytes(b""), LineCount::Lines(0));
-        assert_eq!(count_bytes(b"\n"), LineCount::Lines(1));
-        assert_eq!(count_bytes(b"\n\n\n"), LineCount::Lines(3));
-        assert_eq!(count_bytes(b"single line"), LineCount::Lines(1));
-        assert_eq!(count_bytes(b"one\ntwo\n"), LineCount::Lines(2));
-        assert_eq!(count_bytes(b"one\ntwo"), LineCount::Lines(2));
-        assert_eq!(count_bytes(b"one\r\ntwo\r\n"), LineCount::Lines(2));
+        assert_eq!(count_bytes(b""), LineCount::Lines { lines: 0, bytes: 0 });
+        assert_eq!(count_bytes(b"\n"), LineCount::Lines { lines: 1, bytes: 1 });
+        assert_eq!(
+            count_bytes(b"\n\n\n"),
+            LineCount::Lines { lines: 3, bytes: 3 }
+        );
+        assert_eq!(
+            count_bytes(b"single line"),
+            LineCount::Lines {
+                lines: 1,
+                bytes: 11
+            }
+        );
+        assert_eq!(
+            count_bytes(b"one\ntwo\n"),
+            LineCount::Lines { lines: 2, bytes: 8 }
+        );
+        assert_eq!(
+            count_bytes(b"one\ntwo"),
+            LineCount::Lines { lines: 2, bytes: 7 }
+        );
+        assert_eq!(
+            count_bytes(b"one\r\ntwo\r\n"),
+            LineCount::Lines {
+                lines: 2,
+                bytes: 10
+            }
+        );
     }
 
     #[test]
     fn handles_chunk_boundaries() {
         // Exactly 8 bytes ending in '\n'
-        assert_eq!(count_bytes(b"1234567\n"), LineCount::Lines(1));
+        assert_eq!(
+            count_bytes(b"1234567\n"),
+            LineCount::Lines { lines: 1, bytes: 8 }
+        );
         // Exactly 8 bytes without trailing '\n'
-        assert_eq!(count_bytes(b"12345678"), LineCount::Lines(1));
+        assert_eq!(
+            count_bytes(b"12345678"),
+            LineCount::Lines { lines: 1, bytes: 8 }
+        );
         // Spans 3 chunks with trailing line without '\n'
-        assert_eq!(count_bytes(b"aaaaaaa\nbbbbbbb\nccc"), LineCount::Lines(3));
+        assert_eq!(
+            count_bytes(b"aaaaaaa\nbbbbbbb\nccc"),
+            LineCount::Lines {
+                lines: 3,
+                bytes: 19
+            }
+        );
         // Spans 2 chunks ending on '\n'
-        assert_eq!(count_bytes(b"aaaaaaa\nbbbbbbb\n"), LineCount::Lines(2));
+        assert_eq!(
+            count_bytes(b"aaaaaaa\nbbbbbbb\n"),
+            LineCount::Lines {
+                lines: 2,
+                bytes: 16
+            }
+        );
+    }
+
+    #[test]
+    fn estimates_tokens_from_bytes() {
+        assert_eq!(estimate_tokens(0), 0);
+        assert_eq!(estimate_tokens(1), 1);
+        assert_eq!(estimate_tokens(4), 1);
+        assert_eq!(estimate_tokens(5), 2);
+        assert_eq!(estimate_tokens(400), 100);
     }
 
     #[test]
