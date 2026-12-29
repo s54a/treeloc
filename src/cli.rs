@@ -51,7 +51,7 @@ pub struct Cli {
     #[arg(short = 'd', long, value_name = "DEPTH")]
     pub max_depth: Option<usize>,
 
-    /// Highlight and list files exceeding this number of lines.
+    /// Warn threshold in lines (default: 500 yellow warn, 1000 red split hint).
     #[arg(short, long, value_name = "LINES")]
     pub threshold: Option<usize>,
 
