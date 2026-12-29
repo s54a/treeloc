@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>treeloc — Code Walkthrough &amp; Reading Guide</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem("treeloc-docs-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="architecture.html">
+        <span class="brand-mark">tl</span>
+        <span>treeloc <span style="color:var(--text-dim);font-weight:500;">docs</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Documentation">
+        <a class="nav-link" href="architecture.html">Architecture</a>
+        <a class="nav-link active" href="walkthrough.html">Code Walkthrough</a>
+        <a class="nav-link" href="WALKTHROUGH.md">Markdown</a>
+        <button class="theme-btn" id="themeToggle" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">☀</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">Interactive Reading Guide</div>
+      <h1>Code Walkthrough</h1>
+      <p class="hero-sub">
+        Every core function from <code>treeloc</code> with syntax-highlighted Rust code blocks.
+        Click or hover any explanation pill below a snippet to highlight the exact lines inside the code.
+      </p>
+      <div class="hero-actions">
+        <a class="btn" href="architecture.html">← Back to Architecture</a>
+        <a class="btn btn-primary" href="#main">Start with main.rs</a>
+        <a class="btn" href="#glossary">Rust Glossary</a>
+      </div>
+    </section>
+
+    <div class="docs-layout">
+      <aside class="sidebar" aria-label="Table of contents">
+        <div class="sidebar-label">Modules</div>
+        <ul class="toc-list" id="toc">
+          <li><a href="#main" class="active"><span>1. main.rs</span><span class="toc-loc">109</span></a></li>
+          <li><a href="#cli"><span>2. cli.rs</span><span class="toc-loc">103</span></a></li>
+          <li><a href="#ignore"><span>3. ignore.rs</span><span class="toc-loc">564 ▲</span></a></li>
+          <li><a href="#count"><span>4. count.rs</span><span class="toc-loc">201</span></a></li>
+          <li><a href="#format"><span>5. format.rs</span><span class="toc-loc">819 ▲</span></a></li>
+          <li><a href="#glossary"><span>Rust Glossary</span><span class="toc-loc">10</span></a></li>
+        </ul>
+      </aside>
+
+      <div id="walkthroughContent">
+        <!-- Rendered from structured snippet definitions below so line numbers & highlights stay exact -->
+      </div>
+    </div>
+
+    <footer class="footer">
+      <span>treeloc v0.1.0 · Offline-ready documentation (no external dependencies)</span>
+      <span><a href="architecture.html">← Back to Architecture &amp; File Tree</a></span>
+    </footer>
+  </main>
+
+  <script>
+    // Fix cli.rs snippet: add brief note where middle fields are omitted
+    // Already clean; verify src/cli.rs annotations match exact line numbers below.
+    const RUST_KEYWORDS = new Set([
+      "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "match",
+      "if", "else", "for", "in", "while", "loop", "return", "break", "continue",
+      "const", "static", "move", "ref", "where", "as", "true", "false", "Self"
+    ]);
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function highlightRust(line) {
+      const trimmed = line.trimStart();
+      if (trimmed.startsWith("#[")) {
+        return `<span class="a">${escapeHtml(line)}</span>`;
+      }
+      // Single-pass token scanner so strings and comments never conflict.
+      const tokenRe = /(\/\/.*$|b?"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'|&'static|\b[A-Z][A-Za-z0-9_]*\b|\b[a-z_][a-zA-Z0-9_]*!(?=\()|\b[a-z_][a-zA-Z0-9_]*\b|\b\d+(?:_\d+)*(?:usize|u8)?\b)/g;
+      let out = "";
+      let last = 0;
+      let match;
+      while ((match = tokenRe.exec(line)) !== null) {
+        out += escapeHtml(line.slice(last, match.index));
+        const tok = match[0];
+        const esc = escapeHtml(tok);
+        if (tok.startsWith("//")) {
+          out += `<span class="c">${esc}</span>`;
+        } else if (tok.startsWith('"') || tok.startsWith('b"') || tok.startsWith("'")) {
+          out += `<span class="s">${esc}</span>`;
+        } else if (tok === "&'static") {
+          out += `<span class="k">${esc}</span>`;
+        } else if (tok.endsWith("!")) {
+          out += `<span class="m">${esc}</span>`;
+        } else if (RUST_KEYWORDS.has(tok)) {
+          out += `<span class="k">${esc}</span>`;
+        } else if (/^[A-Z]/.test(tok)) {
+          out += `<span class="t">${esc}</span>`;
+        } else if (/^\d/.test(tok)) {
+          out += `<span class="n">${esc}</span>`;
+        } else if (line[match.index + tok.length] === "(") {
+          out += `<span class="f">${esc}</span>`;
+        } else {
+          out += esc;
+        }
+        last = tokenRe.lastIndex;
+      }
+      out += escapeHtml(line.slice(last));
+      return out;
+    }
+
+    const SECTIONS = [
+      {
+        id: "main",
+        file: "src/main.rs",
+        href: "../src/main.rs",
+        badge: "badge-rust",
+        badgeText: "109 lines · Entry point",
+        lead: "Coordinates the full pipeline: parse CLI flags, validate the target directory, collect files, count lines, decide whether ANSI colors should be active, render, and write cleanly to stdout or a file.",
+        snippets: [
+          {
+            title: "Clean CLI exit codes instead of panicking",
+            file: "src/main.rs",
+            startLine: 19,
+            code: `fn main() -> ExitCode {
+    let cli = Cli::parse();
+    if let Err(err) = run(cli) {
+        eprintln!("treeloc: {err}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}`,
+            annotations: [
+              { lines: [19, 25], label: "L19–25", text: "Returning <code>ExitCode</code> prints a crisp one-line error to <code>stderr</code> instead of a Rust panic backtrace." },
+              { lines: [20], label: "L20", text: "<code>Cli::parse()</code> reads command-line flags and automatically exits with <code>--help</code> or error usage if invalid." },
+              { lines: [21, 24], label: "L21–24", text: "Delegating to <code>run(cli) -> Result&lt;(), String&gt;</code> unlocks the <code>?</code> operator everywhere inside <code>run</code>." }
+            ]
+          },
+          {
+            title: "Auto-stripping ANSI colors & quiet broken pipes",
+            file: "src/main.rs",
+            startLine: 72,
+            code: `let format = Format::resolve(cli.format, cli.output.as_deref());
+let use_color = format == Format::Text
+    && cli.output.is_none()
+    && io::stdout().is_terminal()
+    && env::var_os("NO_COLOR").is_none();
+
+let report = Report::build(root_label, files, binary_skipped, cli.threshold, cli.top);
+let rendered = report.render(format, use_color)?;
+
+if let Some(output_path) = cli.output {
+    fs::write(&output_path, rendered.as_bytes())
+        .map_err(|e| format!("failed to write {}: {e}", output_path.display()))?;
+} else {
+    let mut stdout = io::stdout().lock();
+    if let Err(err) = stdout.write_all(rendered.as_bytes()) {
+        // Exit quietly on broken pipe (e.g. \`treeloc | head\`).
+        if err.kind() != io::ErrorKind::BrokenPipe {
+            return Err(format!("failed to write stdout: {err}"));
+        }
+    }
+}`,
+            annotations: [
+              { lines: [73, 76], label: "L73–76", text: "Color turns on only for interactive terminal <code>text</code> output when <code>-o</code> is unset and <code>NO_COLOR</code> isn't defined." },
+              { lines: [81, 83], label: "L81–83", text: "When <code>-o</code> is provided, writes UTF-8 bytes directly to disk with no ANSI escape codes." },
+              { lines: [87, 90], label: "L87–90", text: "Ignores <code>BrokenPipe</code> so piping into <code>head</code> exits cleanly with status <code>0</code>." }
+            ],
+            insight: {
+              title: "Why use fs::canonicalize alongside resolve_root_label?",
+              body: "Internally, <code>abs_root</code> is resolved to a clean absolute path so <code>strip_prefix</code> never trips over <code>..</code> or trailing slashes. Meanwhile, <code>resolve_root_label</code> keeps a friendly display header (turning <code>.</code> into the folder's real name like <code>treeloc/</code>)."
+            }
+          }
+        ]
+      },
+      {
+        id: "cli",
+        file: "src/cli.rs",
+        href: "../src/cli.rs",
+        badge: "badge-rust",
+        badgeText: "103 lines · Arguments",
+        lead: "Uses clap's derive API to declare flags as plain Rust struct fields, plus automatic format inference when writing to a .md or .json file.",
+        snippets: [
+          {
+            title: "Declarative flags with clap derive",
+            file: "src/cli.rs",
+            startLine: 31,
+            code: `#[derive(Debug, Parser)]
+#[command(name = "treeloc", version, about)]
+pub struct Cli {
+    /// Directory to scan.
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
+
+    /// Only include the given directories (comma-separated, relative to target path).
+    #[arg(long, value_delimiter = ',', value_name = "DIRS")]
+    pub only: Option<Vec<String>>,
+
+    /// Warn threshold in lines (default: 500 yellow warn, 1000 red split hint).
+    #[arg(short, long, value_name = "LINES")]
+    pub threshold: Option<usize>,
+
+    /// Disable the built-in code-only noise ignore list.
+    #[arg(long)]
+    pub no_defaults: bool,
+}`,
+            annotations: [
+              { lines: [31, 32], label: "L31–32", text: "<code>#[derive(Parser)]</code> generates argument parsing, <code>--help</code>, and <code>--version</code> automatically at compile time." },
+              { lines: [39, 40], label: "L39–40", text: "<code>value_delimiter = ','</code> turns <code>--only src,apps</code> into <code>Some(vec![\"src\", \"apps\"])</code>." },
+              { lines: [44], label: "L44", text: "<code>Option&lt;usize&gt;</code> distinguishes “user passed no <code>-t</code>” from “user explicitly set <code>-t 0</code>”." }
+            ]
+          },
+          {
+            title: "Explicit format wins, else infer from -o extension",
+            file: "src/cli.rs",
+            startLine: 13,
+            code: `impl Format {
+    pub fn resolve(explicit: Option<Format>, output: Option<&Path>) -> Format {
+        if let Some(fmt) = explicit {
+            return fmt;
+        }
+        match output.and_then(|p| p.extension()).and_then(|e| e.to_str()) {
+            Some(ext) if ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown") => {
+                Format::Md
+            }
+            Some(ext) if ext.eq_ignore_ascii_case("json") => Format::Json,
+            _ => Format::Text,
+        }
+    }
+}`,
+            annotations: [
+              { lines: [15, 17], label: "L15–17", text: "If the user explicitly passed <code>--format</code>, it always takes precedence over the output file extension." },
+              { lines: [18], label: "L18", text: "<code>and_then</code> chains safely unwrap <code>output → extension → UTF-8 str</code> without nested <code>if</code> blocks." },
+              { lines: [19, 23], label: "L19–23", text: "Match guards check case-insensitive <code>.md</code>, <code>.markdown</code>, and <code>.json</code>; everything else falls back to <code>Text</code>." }
+            ]
+          }
+        ]
+      },
+      {
+        id: "ignore",
+        file: "src/ignore.rs",
+        href: "../src/ignore.rs",
+        badge: "badge-yellow",
+        badgeText: "564 lines ▲ · 3-layer walk",
+        lead: "Combines .gitignore (including nested), built-in smart code-only defaults (build dirs, lockfiles, logs, source maps, minified bundles, binaries), and .treeignore (with !pattern un-ignore override).",
+        snippets: [
+          {
+            title: "WalkBuilder setup — two subtle gitignore gotchas",
+            file: "src/ignore.rs",
+            startLine: 166,
+            code: `let mut builder = WalkBuilder::new(&root);
+builder
+    // Keep dotfiles like \`.github/\` visible; noisy dotdirs are listed in DEFAULT_IGNORES.
+    .hidden(false)
+    // Only apply the documented 3 layers (\`.gitignore\`, defaults, \`.treeignore\`).
+    .ignore(false)
+    .git_ignore(true)
+    .git_global(true)
+    .git_exclude(true)
+    // Respect \`.gitignore\` even when scanning a directory without \`.git\`.
+    .require_git(false)
+    // Let WalkBuilder evaluate \`.treeignore\` (and nested ones) above \`.gitignore\`.
+    .add_custom_ignore_filename(TREEIGNORE_FILE)
+    .max_depth(opts.max_depth);`,
+            annotations: [
+              { lines: [169], label: "L169", text: "<code>.hidden(false)</code> keeps <code>.github/workflows/</code> visible while <code>DEFAULT_IGNORES</code> filters <code>.git/</code>, <code>.next/</code>, <code>.turbo/</code>, etc." },
+              { lines: [176], label: "L176", text: "<code>.require_git(false)</code> ensures <code>.gitignore</code> still works in copied folders or temp dirs with no <code>.git/</code>." },
+              { lines: [178], label: "L178", text: "Registers <code>.treeignore</code> at higher precedence than <code>.gitignore</code> inside <code>ignore::WalkBuilder</code>." }
+            ]
+          },
+          {
+            title: "Layer precedence & component-safe --only pruning",
+            file: "src/ignore.rs",
+            startLine: 198,
+            code: `// Prune directories/files outside \`--only\` early so we avoid wasted traversal.
+if let Some(ref targets) = filter_only {
+    let allowed = if is_dir {
+        targets
+            .iter()
+            .any(|t| t.starts_with(rel) || rel.starts_with(t))
+    } else {
+        targets.iter().any(|t| rel.starts_with(t))
+    };
+    if !allowed {
+        return false;
+    }
+}
+
+// Layer 3 (\`.treeignore\`) takes precedence over Layer 2 (built-in defaults)
+// so \`!dist/\` or \`!Cargo.lock\` in \`.treeignore\` can un-ignore default rules.
+let mut cache = treeignore_cache.lock().unwrap_or_else(|e| e.into_inner());
+match check_treeignore_chain(&filter_root, path, is_dir, &mut cache) {
+    Some(true) => return false, // explicitly ignored by .treeignore
+    Some(false) => return true, // explicitly whitelisted (!pattern) by .treeignore
+    None => {}
+}
+drop(cache);
+
+// Layer 2: built-in code-only defaults.
+if let Some(ref matcher) = defaults
+    && matcher
+        .matched_path_or_any_parents(path, is_dir)
+        .is_ignore()
+{
+    return false;
+}`,
+            annotations: [
+              { lines: [200, 206], label: "L200–206", text: "<code>Path::starts_with</code> compares path components, so <code>--only src</code> matches <code>src/main.rs</code> and skips <code>src-backup/</code>. Ancestors stay allowed so we can reach <code>apps/web</code>." },
+              { lines: [214, 219], label: "L214–219", text: "Checks <code>.treeignore</code> from the parent folder up to root. <code>Some(false)</code> means a <code>!pattern</code> whitelist matched, bypassing built-in defaults." },
+              { lines: [223, 229], label: "L223–229", text: "Uses Rust 2024 <code>let</code>-chaining to check built-in defaults only if no <code>.treeignore</code> rule matched." }
+            ],
+            insight: {
+              title: "Why is treeignore_cache wrapped in a Mutex?",
+              body: "<code>WalkBuilder::filter_entry</code> requires a closure implementing <code>Fn + Send + Sync</code>, so it cannot directly mutably borrow a plain <code>HashMap</code>. Wrapping it in <code>std::sync::Mutex</code> lets us cache each directory's parsed <code>.treeignore</code> safely and release the lock immediately with <code>drop(cache)</code>."
+            }
+          }
+        ]
+      },
+      {
+        id: "count",
+        file: "src/count.rs",
+        href: "../src/count.rs",
+        badge: "badge-rust",
+        badgeText: "201 lines · Scanner",
+        lead: "Streams each file in 64 KiB byte chunks for fast newline counting, skips binary files safely on NUL bytes, and maps filenames/extensions to zero-allocation language names.",
+        snippets: [
+          {
+            title: "Streaming byte-level newline counter & binary check",
+            file: "src/count.rs",
+            startLine: 29,
+            code: `fn count_lines_from_reader<R: Read>(reader: &mut R, buf: &mut [u8]) -> io::Result<LineCount> {
+    let mut is_first_chunk = true;
+    let mut newlines = 0usize;
+    let mut has_bytes = false;
+    let mut last_byte = b'\\n';
+
+    loop {
+        let n = reader.read(buf)?;
+        if n == 0 {
+            break;
+        }
+        let chunk = &buf[..n];
+
+        if is_first_chunk {
+            if chunk.contains(&0) {
+                return Ok(LineCount::Binary);
+            }
+            is_first_chunk = false;
+        }
+
+        has_bytes = true;
+        newlines += chunk.iter().filter(|&&b| b == b'\\n').count();
+        last_byte = chunk[n - 1];
+    }
+
+    if !has_bytes {
+        Ok(LineCount::Lines(0))
+    } else if last_byte == b'\\n' {
+        Ok(LineCount::Lines(newlines))
+    } else {
+        Ok(LineCount::Lines(newlines + 1))
+    }
+}`,
+            annotations: [
+              { lines: [29], label: "L29", text: "Accepting any <code>R: Read</code> lets unit tests pass an in-memory <code>Cursor</code> with an 8-byte buffer to test chunk boundaries." },
+              { lines: [42, 47], label: "L42–47", text: "A single NUL byte (<code>0x00</code>) in the first chunk identifies a binary file and returns early without reading the rest." },
+              { lines: [50], label: "L50", text: "Scans raw bytes directly — no UTF-8 decoding or per-line heap allocation, and CRLF still counts one <code>\\n</code> per line." },
+              { lines: [54, 60], label: "L54–60", text: "Empty files return <code>0</code>; non-empty files missing a trailing newline still count their final line." }
+            ]
+          },
+          {
+            title: "Zero-allocation language detection",
+            file: "src/count.rs",
+            startLine: 67,
+            code: `pub fn detect_language(path: &Path) -> &'static str {
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        match name.to_ascii_lowercase().as_str() {
+            "dockerfile" | "containerfile" => return "Dockerfile",
+            "makefile" | "gnumakefile" => return "Makefile",
+            "justfile" => return "Just",
+            "cmakelists.txt" => return "CMake",
+            "gemfile" | "rakefile" => return "Ruby",
+            ".gitignore" | ".gitattributes" | ".treeignore" | ".dockerignore" | ".npmignore" => {
+                return "Ignore";
+            }
+            _ => {}
+        }
+    }`,
+            annotations: [
+              { lines: [67], label: "L67", text: "Returning <code>&amp;'static str</code> points straight at string literals compiled into the binary — zero allocations." },
+              { lines: [68, 77], label: "L68–77", text: "Matches well-known extensionless files (<code>Dockerfile</code>, <code>Makefile</code>, <code>.gitignore</code>) before falling through to extension matching." }
+            ]
+          }
+        ]
+      },
+      {
+        id: "format",
+        file: "src/format.rs",
+        href: "../src/format.rs",
+        badge: "badge-yellow",
+        badgeText: "819 lines ▲ · Renderers",
+        lead: "Builds the Report struct, classifies files into Healthy / Warn (▲ >500) / Large (● >1000) tiers, constructs a sorted Unicode tree with zero empty folders, and renders text, Markdown, or JSON.",
+        snippets: [
+          {
+            title: "Two-tier file size thresholds",
+            file: "src/format.rs",
+            startLine: 21,
+            code: `pub const DEFAULT_WARN_THRESHOLD: usize = 500;
+pub const DEFAULT_LARGE_THRESHOLD: usize = 1000;
+
+fn resolve_thresholds(explicit_warn: Option<usize>) -> (usize, usize) {
+    let warn = explicit_warn.unwrap_or(DEFAULT_WARN_THRESHOLD);
+    let large = if warn < DEFAULT_LARGE_THRESHOLD {
+        DEFAULT_LARGE_THRESHOLD
+    } else {
+        warn.saturating_mul(2)
+    };
+    (warn, large)
+}`,
+            annotations: [
+              { lines: [21, 22], label: "L21–22", text: "Out of the box: yellow <code>▲</code> above <code>500</code> lines, red <code>●</code> with <em>(consider splitting)</em> above <code>1000</code>." },
+              { lines: [26, 30], label: "L26–30", text: "If you pass <code>-t 1200</code>, the red split limit automatically scales to <code>2400</code> using overflow-safe <code>saturating_mul</code>." }
+            ]
+          },
+          {
+            title: "Building the tree without empty folders",
+            file: "src/format.rs",
+            startLine: 204,
+            code: `impl DirBuilder {
+    fn insert(&mut self, path: &str, lines: usize, tier: SizeTier) {
+        let mut parts = path.split('/').peekable();
+        let mut current = self;
+        while let Some(part) = parts.next() {
+            if parts.peek().is_some() {
+                current = current.dirs.entry(part.to_string()).or_default();
+            } else {
+                current.files.insert(part.to_string(), (lines, tier));
+            }
+        }
+    }
+}`,
+            annotations: [
+              { lines: [206, 214], label: "L206–214", text: "Building the tree strictly from kept files guarantees empty directories (e.g. filtered out by <code>-e</code>) never appear." },
+              { lines: [209], label: "L209", text: "<code>parts.peek().is_some()</code> distinguishes intermediate folder names from the final filename segment." }
+            ]
+          },
+          {
+            title: "Unicode-safe right alignment (no ANSI pollution)",
+            file: "src/format.rs",
+            startLine: 312,
+            code: `// Measure visible widths in chars (excluding ANSI codes) so counts align cleanly.
+let label_width = tree_lines
+    .iter()
+    .map(|line| {
+        line.prefix.chars().count() + line.connector.chars().count() + line.name.chars().count()
+    })
+    .max()
+    .unwrap_or(0);`,
+            annotations: [
+              { lines: [313, 319], label: "L313–319", text: "Measures display width with <code>.chars().count()</code> instead of UTF-8 byte length, and adds ANSI codes strictly afterward." }
+            ],
+            insight: {
+              title: "Why .chars().count() instead of .len()?",
+              body: "In UTF-8, box-drawing characters like <code>├</code>, <code>└</code>, <code>─</code>, and <code>│</code> take <strong>3 bytes</strong> each but occupy only <strong>1 column</strong> in your terminal. Using <code>.len()</code> would push deeper files way too far left and break column alignment."
+            }
+          },
+          {
+            title: "Clean optional JSON fields with serde",
+            file: "src/format.rs",
+            startLine: 75,
+            code: `#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub root: String,
+    pub total_files: usize,
+    pub total_lines: usize,
+    pub binary_files_skipped: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<usize>,
+    pub files: Vec<FileEntry>,
+    pub languages: Vec<LanguageStat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<Vec<FileEntry>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over_threshold: Option<Vec<FileEntry>>,
+}`,
+            annotations: [
+              { lines: [75], label: "L75", text: "<code>#[derive(Serialize)]</code> lets <code>serde_json::to_string_pretty</code> convert the whole report to JSON in one line." },
+              { lines: [81, 85, 87], label: "L81, L85, L87", text: "<code>skip_serializing_if</code> omits <code>top</code>, <code>threshold</code>, and <code>over_threshold</code> cleanly whenever those flags aren't used." }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const GLOSSARY = [
+      { term: "Result<T, E> & ?", desc: "Explicit error handling without exceptions. ? returns early on Err and unwraps Ok." },
+      { term: "Option<T>", desc: "Explicit nullable value (Some(val) or None), used for optional CLI flags and cache hits." },
+      { term: "let-chains (2024)", desc: "if let Some(x) = opt && cond unwraps an Option and checks a boolean in one flat if." },
+      { term: "&'static str", desc: "String slice baked directly into the binary — zero heap allocations for language names." },
+      { term: "BTreeMap<K, V>", desc: "Sorted key-value map ensuring deterministic directory ordering and language tables." },
+      { term: "Mutex<T>", desc: "Thread-safe interior mutability satisfying WalkBuilder::filter_entry's Fn + Sync bound." },
+      { term: "Path::starts_with", desc: "Compares whole path components instead of raw strings (src won't match src-backup)." },
+      { term: "IsTerminal", desc: "Standard library check for TTY detection so ANSI color auto-strips when piped." },
+      { term: "#[derive(...)]", desc: "Compiler-generated implementations for traits like Parser, ValueEnum, Serialize, Debug." },
+      { term: "#[cfg(test)]", desc: "Conditional test module compiled only during cargo test — never included in release builds." }
+    ];
+
+    const content = document.getElementById("walkthroughContent");
+    const rawCodeMap = new Map();
+
+    function renderWalkthrough() {
+      let html = "";
+      SECTIONS.forEach((sec) => {
+        html += `<section class="module-section" id="${sec.id}">
+          <div class="module-head">
+            <h2><code>${sec.file}</code></h2>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="badge ${sec.badge}">${sec.badgeText}</span>
+              <a class="btn" style="padding:5px 11px;font-size:12px;" href="${sec.href}">Raw file ↗</a>
+            </div>
+          </div>
+          <p class="module-lead">${sec.lead}</p>`;
+
+        sec.snippets.forEach((sn, idx) => {
+          const boxId = `${sec.id}-s${idx}`;
+          rawCodeMap.set(boxId, sn.code);
+          const lines = sn.code.split("\n");
+          const codeHtml = lines.map((line, i) => {
+            const num = sn.startLine + i;
+            return `<div class="code-line" data-ln="${num}"><span class="ln">${num}</span><span class="code-content">${highlightRust(line)}</span></div>`;
+          }).join("");
+
+          const annoHtml = sn.annotations.map((a) =>
+            `<button type="button" class="anno" data-box="${boxId}" data-lines="${a.lines.join(",")}">
+              <span class="anno-line">${a.label}</span>
+              <span>${a.text}</span>
+            </button>`
+          ).join("");
+
+          const insightHtml = sn.insight ? `
+            <details class="insight">
+              <summary>${sn.insight.title}</summary>
+              <div class="insight-body">${sn.insight.body}</div>
+            </details>` : "";
+
+          html += `<article class="snippet-card">
+            <h3 class="snippet-title">${sn.title}</h3>
+            <div class="code-box" id="${boxId}">
+              <div class="code-header">
+                <span class="code-meta">
+                  <span class="lang-pill">Rust</span>
+                  <span>${sn.file}:${sn.startLine}</span>
+                </span>
+                <button type="button" class="copy-btn" data-box="${boxId}">Copy</button>
+              </div>
+              <pre class="code-pre">${codeHtml}</pre>
+            </div>
+            <div class="annotations">${annoHtml}</div>
+            ${insightHtml}
+          </article>`;
+        });
+
+        html += `</section>`;
+      });
+
+      // Glossary section
+      html += `<section class="module-section" id="glossary">
+        <div class="module-head">
+          <h2>Rust Patterns Glossary</h2>
+          <input class="search-input" id="glossarySearch" type="search" placeholder="Filter patterns (e.g. Option, Mutex)…" aria-label="Filter glossary">
+        </div>
+        <p class="module-lead">Quick cheat sheet for the Rust features and idioms used throughout <code>treeloc</code>.</p>
+        <div class="glossary-grid" id="glossaryGrid"></div>
+      </section>`;
+
+      content.innerHTML = html;
+    }
+
+    function expandLineSpec(spec) {
+      const nums = spec.split(",").map(Number);
+      const set = new Set();
+      if (nums.length === 2 && nums[1] > nums[0]) {
+        for (let i = nums[0]; i <= nums[1]; i++) set.add(i);
+      } else {
+        nums.forEach((n) => set.add(n));
+      }
+      return set;
+    }
+
+    function renderGlossary(query = "") {
+      const q = query.trim().toLowerCase();
+      const grid = document.getElementById("glossaryGrid");
+      const items = GLOSSARY.filter((g) => !q || g.term.toLowerCase().includes(q) || g.desc.toLowerCase().includes(q));
+      grid.innerHTML = items.length
+        ? items.map((g) => `<div class="glossary-card"><code>${escapeHtml(g.term)}</code><p>${escapeHtml(g.desc)}</p></div>`).join("")
+        : `<p style="color:var(--text-muted);">No matching patterns for “${escapeHtml(query)}”.</p>`;
+    }
+
+    renderWalkthrough();
+    renderGlossary();
+
+    // Interactive annotation highlighting
+    document.querySelectorAll(".anno").forEach((btn) => {
+      const box = document.getElementById(btn.dataset.box);
+      const lines = expandLineSpec(btn.dataset.lines);
+
+      function apply(active) {
+        box.querySelectorAll(".code-line").forEach((el) => {
+          el.classList.toggle("highlight", active && lines.has(Number(el.dataset.ln)));
+        });
+      }
+
+      btn.addEventListener("mouseenter", () => {
+        if (!btn.classList.contains("active")) apply(true);
+      });
+      btn.addEventListener("mouseleave", () => {
+        const pinned = document.querySelector(`.anno.active[data-box="${btn.dataset.box}"]`);
+        if (pinned) {
+          const pLines = expandLineSpec(pinned.dataset.lines);
+          box.querySelectorAll(".code-line").forEach((el) => el.classList.toggle("highlight", pLines.has(Number(el.dataset.ln))));
+        } else {
+          apply(false);
+        }
+      });
+      btn.addEventListener("click", () => {
+        const wasActive = btn.classList.contains("active");
+        document.querySelectorAll(`.anno[data-box="${btn.dataset.box}"]`).forEach((b) => b.classList.remove("active"));
+        if (!wasActive) {
+          btn.classList.add("active");
+          apply(true);
+        } else {
+          apply(false);
+        }
+      });
+    });
+
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(rawCodeMap.get(btn.dataset.box) || "");
+          btn.textContent = "Copied!";
+          btn.classList.add("copied");
+          setTimeout(() => {
+            btn.textContent = "Copy";
+            btn.classList.remove("copied");
+          }, 1400);
+        } catch {
+          btn.textContent = "Select text";
+        }
+      });
+    });
+
+    // Glossary search
+    document.getElementById("glossarySearch").addEventListener("input", (e) => {
+      renderGlossary(e.target.value);
+    });
+
+    // Scroll-spy for sidebar TOC
+    const tocLinks = Array.from(document.querySelectorAll("#toc a"));
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            tocLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${entry.target.id}`));
+          }
+        });
+      },
+      { rootMargin: "-20% 0px -65% 0px", threshold: 0 }
+    );
+    document.querySelectorAll(".module-section").forEach((sec) => observer.observe(sec));
+
+    // Shared theme toggle
+    const themeBtn = document.getElementById("themeToggle");
+    function syncThemeIcon() {
+      const dark = document.documentElement.getAttribute("data-theme") !== "light";
+      themeBtn.textContent = dark ? "☀" : "☾";
+    }
+    themeBtn.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("treeloc-docs-theme", next);
+      syncThemeIcon();
+    });
+    syncThemeIcon();
+  </script>
+</body>
+</html>
