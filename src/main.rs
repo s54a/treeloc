@@ -1,4 +1,5 @@
 mod cli;
+mod config;
 mod count;
 mod format;
 mod ignore;
@@ -11,21 +12,26 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use crate::cli::{Cli, Format};
+use crate::cli::{Cli, ColorMode, Format};
+use crate::config::Config;
 use crate::count::{LineCount, count_lines, detect_language};
-use crate::format::{FileEntry, Report, display_path};
+use crate::format::{RenderOptions, Report, ScannedFile, display_path};
 use crate::ignore::{WalkOptions, collect_files};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Err(err) = run(cli) {
-        eprintln!("treeloc: {err}");
-        return ExitCode::FAILURE;
+    match run(cli) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(err) => {
+            eprintln!("treeloc: {err}");
+            ExitCode::FAILURE
+        }
     }
-    ExitCode::SUCCESS
 }
 
-fn run(cli: Cli) -> Result<(), String> {
+/// Returns `Ok(true)` on success, `Ok(false)` when `--fail-over` finds oversized files.
+fn run(cli: Cli) -> Result<bool, String> {
     if !cli.path.exists() {
         return Err(format!("path does not exist: {}", cli.path.display()));
     }
@@ -37,27 +43,34 @@ fn run(cli: Cli) -> Result<(), String> {
         .map_err(|e| format!("failed to resolve {}: {e}", cli.path.display()))?;
     let root_label = resolve_root_label(&cli.path, &abs_root);
 
+    let cfg = Config::load(&abs_root)?;
+
+    let mut extra_ignore = cfg.ignore;
+    extra_ignore.extend(cli.exclude);
+
     let walk_opts = WalkOptions {
-        no_defaults: cli.no_defaults,
+        no_defaults: cli.no_defaults || cfg.no_defaults.unwrap_or(false),
         only: cli.only,
         ext: cli.ext,
         max_depth: cli.max_depth,
+        extra_ignore,
+        extra_unignore: cfg.unignore,
     };
 
     let rel_paths = collect_files(&abs_root, &walk_opts)?;
 
-    let mut files = Vec::with_capacity(rel_paths.len());
+    let mut scanned = Vec::with_capacity(rel_paths.len());
     let mut binary_skipped = 0usize;
 
     for rel in rel_paths {
         let full_path = abs_root.join(&rel);
         match count_lines(&full_path) {
-            Ok(LineCount::Lines(lines)) => {
-                files.push(FileEntry {
+            Ok(LineCount::Lines { lines, bytes }) => {
+                scanned.push(ScannedFile {
                     path: display_path(&rel),
                     lines,
+                    bytes,
                     language: detect_language(&rel),
-                    over_threshold: None,
                 });
             }
             Ok(LineCount::Binary) => {
@@ -69,14 +82,31 @@ fn run(cli: Cli) -> Result<(), String> {
         }
     }
 
-    let format = Format::resolve(cli.format, cli.output.as_deref());
-    let use_color = format == Format::Text
-        && cli.output.is_none()
-        && io::stdout().is_terminal()
-        && env::var_os("NO_COLOR").is_none();
+    let format = Format::resolve(cli.format.or(cfg.format), cli.output.as_deref());
+    let use_color = resolve_color(cli.color, format, cli.output.is_some());
+    let threshold = cli.threshold.or(cfg.threshold);
+    let large = cli.large.or(cfg.large_threshold);
+    let show_tokens = cli.tokens || cfg.tokens.unwrap_or(false);
 
-    let report = Report::build(root_label, files, binary_skipped, cli.threshold, cli.top);
-    let rendered = report.render(format, use_color)?;
+    let report = Report::build(
+        root_label,
+        scanned,
+        binary_skipped,
+        threshold,
+        large,
+        cli.top,
+        show_tokens,
+    );
+
+    let render_opts = RenderOptions {
+        use_color,
+        dir_totals: cli.dir_totals || cfg.dir_totals.unwrap_or(false),
+        show_tokens,
+        sort: cli.sort.or(cfg.sort).unwrap_or_default(),
+        no_warn: cli.no_warn || cfg.no_warn.unwrap_or(false),
+    };
+
+    let rendered = report.render(format, render_opts)?;
 
     if let Some(output_path) = cli.output {
         fs::write(&output_path, rendered.as_bytes())
@@ -91,7 +121,34 @@ fn run(cli: Cli) -> Result<(), String> {
         }
     }
 
-    Ok(())
+    if let Some(limit) = cli.fail_over {
+        let offenders: Vec<&str> = report
+            .files
+            .iter()
+            .filter(|f| f.lines > limit)
+            .map(|f| f.path.as_str())
+            .collect();
+        if !offenders.is_empty() {
+            eprintln!(
+                "treeloc: {} file(s) exceed --fail-over {limit} lines",
+                offenders.len()
+            );
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+fn resolve_color(mode: ColorMode, format: Format, writing_file: bool) -> bool {
+    if format != Format::Text || writing_file {
+        return false;
+    }
+    match mode {
+        ColorMode::Always => true,
+        ColorMode::Never => false,
+        ColorMode::Auto => io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none(),
+    }
 }
 
 /// Picks a clean display name for the root header (e.g. `treeloc` instead of `.`).
