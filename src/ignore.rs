@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use ignore::{Match, WalkBuilder};
+use ignore::{Match, WalkBuilder, WalkState};
 
 /// Custom project-level ignore filename (standard gitignore syntax, supports `!path`).
 pub const TREEIGNORE_FILE: &str = ".treeignore";
@@ -144,13 +144,18 @@ pub struct WalkOptions {
     pub only: Option<Vec<String>>,
     pub ext: Option<Vec<String>>,
     pub max_depth: Option<usize>,
+    /// Extra ignore patterns from `--exclude` and `treeloc.toml` (`ignore = [...]`).
+    pub extra_ignore: Vec<String>,
+    /// Extra whitelist patterns from `treeloc.toml` (`unignore = [...]`) to override defaults.
+    pub extra_unignore: Vec<String>,
 }
 
-/// Walks `root` using the 3-layer ignore pipeline:
+/// Walks `root` in parallel using the 3-layer ignore pipeline:
 /// 1. `.gitignore` (including nested `.gitignore`, works even outside a git repo)
 /// 2. Built-in smart code-only defaults (unless `no_defaults` is true)
 /// 3. `.treeignore` (standard gitignore syntax; `!path` un-ignores both `.gitignore` and defaults)
 ///
+/// Also applies ad-hoc `--exclude` globs and `treeloc.toml` `ignore` / `unignore` rules.
 /// Returns collected file paths sorted deterministically, relative to `root`.
 pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, String> {
     let root = root.to_path_buf();
@@ -160,14 +165,28 @@ pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, St
     let defaults = if opts.no_defaults {
         None
     } else {
-        Some(build_defaults_matcher(&root)?)
+        Some(build_matcher(&root, DEFAULT_IGNORES, "built-in")?)
+    };
+
+    let extra_ignore = if opts.extra_ignore.is_empty() {
+        None
+    } else {
+        let patterns: Vec<&str> = opts.extra_ignore.iter().map(String::as_str).collect();
+        Some(build_matcher(&root, &patterns, "--exclude/config ignore")?)
+    };
+
+    let extra_unignore = if opts.extra_unignore.is_empty() {
+        None
+    } else {
+        let patterns: Vec<&str> = opts.extra_unignore.iter().map(String::as_str).collect();
+        Some(build_matcher(&root, &patterns, "config unignore")?)
     };
 
     let mut builder = WalkBuilder::new(&root);
     builder
         // Keep dotfiles like `.github/` visible; noisy dotdirs are listed in DEFAULT_IGNORES.
         .hidden(false)
-        // Only apply the documented 3 layers (`.gitignore`, defaults, `.treeignore`).
+        // Only apply the documented layers (`.gitignore`, defaults, `.treeignore`, CLI/config).
         .ignore(false)
         .git_ignore(true)
         .git_global(true)
@@ -180,8 +199,9 @@ pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, St
 
     let filter_root = root.clone();
     let filter_only = only_dirs;
-    // Mutex satisfies WalkBuilder::filter_entry's `Fn + Send + Sync` bound.
-    let treeignore_cache: Mutex<HashMap<PathBuf, Option<Gitignore>>> = Mutex::new(HashMap::new());
+    // Shared across WalkBuilder's parallel worker threads.
+    let treeignore_cache: Arc<Mutex<HashMap<PathBuf, Option<Gitignore>>>> =
+        Arc::new(Mutex::new(HashMap::new()));
 
     builder.filter_entry(move |entry| {
         let path = entry.path();
@@ -209,6 +229,15 @@ pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, St
             }
         }
 
+        // Ad-hoc `--exclude` / `treeloc.toml` `ignore` patterns.
+        if let Some(ref matcher) = extra_ignore
+            && matcher
+                .matched_path_or_any_parents(path, is_dir)
+                .is_ignore()
+        {
+            return false;
+        }
+
         // Layer 3 (`.treeignore`) takes precedence over Layer 2 (built-in defaults)
         // so `!dist/` or `!Cargo.lock` in `.treeignore` can un-ignore default rules.
         let mut cache = treeignore_cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -218,6 +247,15 @@ pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, St
             None => {}
         }
         drop(cache);
+
+        // `treeloc.toml` `unignore = [...]` overrides built-in defaults too.
+        if let Some(ref matcher) = extra_unignore
+            && matcher
+                .matched_path_or_any_parents(path, is_dir)
+                .is_ignore()
+        {
+            return true;
+        }
 
         // Layer 2: built-in code-only defaults.
         if let Some(ref matcher) = defaults
@@ -231,52 +269,96 @@ pub fn collect_files(root: &Path, opts: &WalkOptions) -> Result<Vec<PathBuf>, St
         true
     });
 
-    let mut files = Vec::new();
-    for result in builder.build() {
-        let entry = match result {
-            Ok(e) => e,
-            Err(err) => {
-                eprintln!("warning: {err}");
-                continue;
-            }
+    let files = Arc::new(Mutex::new(Vec::new()));
+    let walk_root = root.clone();
+    let ext_filter = Arc::new(ext_filter);
+
+    builder.build_parallel().run(|| {
+        let mut batch = BatchCollector {
+            local: Vec::new(),
+            shared: Arc::clone(&files),
         };
+        let walk_root = walk_root.clone();
+        let ext_filter = Arc::clone(&ext_filter);
 
-        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-            continue;
-        }
+        Box::new(move |result| {
+            let entry = match result {
+                Ok(e) => e,
+                Err(err) => {
+                    eprintln!("warning: {err}");
+                    return WalkState::Continue;
+                }
+            };
 
-        let rel = match entry.path().strip_prefix(&root) {
-            Ok(r) => r.to_path_buf(),
-            Err(_) => continue,
-        };
-
-        if let Some(ref allowed_exts) = ext_filter {
-            let matches = rel
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| allowed_exts.contains(&e.to_ascii_lowercase()));
-            if !matches {
-                continue;
+            if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+                return WalkState::Continue;
             }
-        }
 
-        files.push(rel);
-    }
+            let rel = match entry.path().strip_prefix(&walk_root) {
+                Ok(r) => r.to_path_buf(),
+                Err(_) => return WalkState::Continue,
+            };
 
-    files.sort();
-    Ok(files)
+            if let Some(ref allowed_exts) = *ext_filter {
+                let matches = rel
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| allowed_exts.contains(&e.to_ascii_lowercase()));
+                if !matches {
+                    return WalkState::Continue;
+                }
+            }
+
+            batch.push(rel);
+            WalkState::Continue
+        })
+    });
+
+    let mut collected = Arc::try_unwrap(files)
+        .map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()))
+        .unwrap_or_else(|m| m.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    collected.sort();
+    Ok(collected)
 }
 
-fn build_defaults_matcher(root: &Path) -> Result<Gitignore, String> {
+/// Buffers paths per worker thread and flushes leftovers automatically on `Drop`.
+struct BatchCollector {
+    local: Vec<PathBuf>,
+    shared: Arc<Mutex<Vec<PathBuf>>>,
+}
+
+impl BatchCollector {
+    fn push(&mut self, path: PathBuf) {
+        self.local.push(path);
+        if self.local.len() >= 128 {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        if !self.local.is_empty() {
+            let mut shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            shared.append(&mut self.local);
+        }
+    }
+}
+
+impl Drop for BatchCollector {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
+
+fn build_matcher(root: &Path, patterns: &[&str], label: &str) -> Result<Gitignore, String> {
     let mut builder = GitignoreBuilder::new(root);
-    for pattern in DEFAULT_IGNORES {
+    for pattern in patterns {
         builder
             .add_line(None, pattern)
-            .map_err(|e| format!("invalid built-in ignore pattern '{pattern}': {e}"))?;
+            .map_err(|e| format!("invalid {label} pattern '{pattern}': {e}"))?;
     }
     builder
         .build()
-        .map_err(|e| format!("failed to build built-in ignore matcher: {e}"))
+        .map_err(|e| format!("failed to build {label} matcher: {e}"))
 }
 
 /// Checks `.treeignore` files from `path`'s parent directory up to `root`.
@@ -560,5 +642,24 @@ mod tests {
             },
         );
         assert_eq!(depth, vec!["root.rs", "src/main.rs", "src-backup/old.rs"]);
+    }
+
+    #[test]
+    fn supports_extra_ignore_and_unignore() {
+        let dir = TempDir::new("extra");
+        dir.write("src/main.rs", "fn main() {}\n");
+        dir.write("src/generated.rs", "gen\n");
+        dir.write("Cargo.lock", "lock\n");
+        dir.write("dist/index.js", "js\n");
+
+        let files = collect_sorted(
+            &dir,
+            &WalkOptions {
+                extra_ignore: vec!["*generated.rs".into()],
+                extra_unignore: vec!["Cargo.lock".into()],
+                ..Default::default()
+            },
+        );
+        assert_eq!(files, vec!["Cargo.lock", "src/main.rs"]);
     }
 }
