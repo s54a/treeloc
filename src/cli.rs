@@ -95,13 +95,21 @@ pub struct Cli {
     #[arg(long, value_enum)]
     pub sort: Option<SortOrder>,
 
-    /// Show dimmed total line counts next to directories.
-    #[arg(long)]
+    /// Show dimmed total line counts next to directories (default: on).
+    #[arg(long, conflicts_with = "no_dir_totals")]
     pub dir_totals: bool,
 
-    /// Show approximate LLM token counts (~bytes / 4).
+    /// Hide total line counts next to directories.
     #[arg(long)]
+    pub no_dir_totals: bool,
+
+    /// Show approximate LLM token counts (~bytes / 4) (default: on).
+    #[arg(long, conflicts_with = "no_tokens")]
     pub tokens: bool,
+
+    /// Hide approximate LLM token counts.
+    #[arg(long)]
+    pub no_tokens: bool,
 
     /// Hide the automatic bottom Size warnings section.
     #[arg(long)]

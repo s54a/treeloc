@@ -86,7 +86,8 @@ fn run(cli: Cli) -> Result<bool, String> {
     let use_color = resolve_color(cli.color, format, cli.output.is_some());
     let threshold = cli.threshold.or(cfg.threshold);
     let large = cli.large.or(cfg.large_threshold);
-    let show_tokens = cli.tokens || cfg.tokens.unwrap_or(false);
+    let show_tokens = resolve_toggle(cli.tokens, cli.no_tokens, cfg.tokens, true);
+    let dir_totals = resolve_toggle(cli.dir_totals, cli.no_dir_totals, cfg.dir_totals, true);
 
     let report = Report::build(
         root_label,
@@ -100,7 +101,7 @@ fn run(cli: Cli) -> Result<bool, String> {
 
     let render_opts = RenderOptions {
         use_color,
-        dir_totals: cli.dir_totals || cfg.dir_totals.unwrap_or(false),
+        dir_totals,
         show_tokens,
         sort: cli.sort.or(cfg.sort).unwrap_or_default(),
         no_warn: cli.no_warn || cfg.no_warn.unwrap_or(false),
@@ -140,6 +141,16 @@ fn run(cli: Cli) -> Result<bool, String> {
     Ok(true)
 }
 
+fn resolve_toggle(enable: bool, disable: bool, from_config: Option<bool>, default: bool) -> bool {
+    if disable {
+        false
+    } else if enable {
+        true
+    } else {
+        from_config.unwrap_or(default)
+    }
+}
+
 fn resolve_color(mode: ColorMode, format: Format, writing_file: bool) -> bool {
     if format != Format::Text || writing_file {
         return false;
@@ -163,4 +174,19 @@ fn resolve_root_label(input: &Path, abs_root: &Path) -> String {
         .to_string_lossy()
         .trim_end_matches(['/', '\\'])
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_toggle_respects_cli_then_config_then_default() {
+        assert!(resolve_toggle(false, false, None, true));
+        assert!(!resolve_toggle(false, false, None, false));
+        assert!(!resolve_toggle(false, false, Some(false), true));
+        assert!(resolve_toggle(false, false, Some(true), false));
+        assert!(resolve_toggle(true, false, Some(false), false));
+        assert!(!resolve_toggle(false, true, Some(true), true));
+    }
 }

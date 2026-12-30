@@ -55,7 +55,7 @@ Thin sidebar extension compatible with VS Code, Cursor, VSCodium, and Windsurf �
   3. `.treeignore` (root and nested) — supports `!pattern` to un-ignore rules from either `.gitignore` or built-in defaults
 - **Two-tier size warnings**: yellow `▲` over **500** lines and red `●` over **1000** lines (with split hint), customizable via `-t` and `--large`
 - **Fast parallel byte scanning**: walks repos in parallel and counts `\n` in 64 KiB chunks while cleanly skipping binaries via NUL-byte detection
-- **Directory rollups & LLM tokens**: optional `--dir-totals` and `--tokens` (`~bytes / 4` estimate)
+- **Directory rollups & LLM tokens**: dimmed folder totals and `~bytes / 4` token estimates on by default (hide with `--no-dir-totals` / `--no-tokens`)
 - **CI ready**: `--fail-over <N>` exits non-zero when any file exceeds `N` lines
 - **Multiple formats**: `text` (auto-strips ANSI colors when piped or writing to a file), `md` (Markdown), and `json` (with `"size": "ok" | "warn" | "large"` and thresholds)
 - **Project config**: optional `treeloc.toml` (CLI flags always override config values)
@@ -80,8 +80,8 @@ treeloc -e ts,tsx,rs           # filter by extension
 treeloc -d 3                   # max directory depth
 treeloc --exclude "*.snap,tmp" # ad-hoc glob exclusions without editing .treeignore
 treeloc --sort lines           # sort largest files/folders first
-treeloc --dir-totals           # show dimmed total lines next to folders
-treeloc --tokens               # show approximate LLM token estimates (~bytes / 4)
+treeloc --no-dir-totals        # hide dimmed total lines next to folders (on by default)
+treeloc --no-tokens            # hide approximate LLM token estimates (on by default)
 treeloc --top 10               # show top 10 largest files
 treeloc -t 300 --large 800     # custom yellow warn and red split thresholds
 treeloc --fail-over 1000       # exit non-zero in CI if any file exceeds 1000 lines
